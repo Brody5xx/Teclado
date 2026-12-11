@@ -1512,6 +1512,8 @@ class MainActivity : UiActivity() {
     /** Novedades de cada versión (la primera es la más nueva). */
     private fun releaseNotes(): List<Pair<String, String>> = listOf(
         "12.18.3" to tr("•  Mientras la IA piensa (Respuestas rápidas, Más formal…) también sale el diamante con la luz dando vueltas.", "•  While the AI is thinking (Quick replies, More formal…) the diamond with its spinning light also shows."),
+        "15.18.1" to tr("•  Más suave y fluido: el teclado ya no crea sus degradados de colores en cada tecla que tocas (el fondo, el diamante, el botón de la captura y la luz de la barra); los hace una vez y los vuelve a usar. Las sugerencias que aprenden tus frases también trabajan menos en cada tecla. Menos trabajo = menos tirones al escribir rápido.",
+            "•  Smoother: the keyboard no longer creates its color gradients on every key you tap (the background, the diamond, the screenshot button and the bar's light); it makes them once and reuses them. The suggestions that learn your sentences also do less work per key. Less work = fewer stutters when typing fast."),
         "15.18.0" to tr("•  Varias capturas en la referencia: arriba dice «1 de 4»; pasa a las capturas de antes con las flechas de los lados o deslizando de lado.\n" +
             "•  Buscar capturas por lo que dicen: en Buscar (la lupa del portapapeles) también salen las imágenes que tienen esa palabra, con su foto chiquita y el renglón donde está. Tocas y se copia ese renglón. El texto se lee dentro del teléfono.\n" +
             "•  Resumen de la semana solo: cada viernes a las 5:30 p. m. te llega un aviso con tus horas, las extra y tu cheque aprox. Se apaga en el historial.\n" +

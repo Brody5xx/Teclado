@@ -327,6 +327,9 @@ class SweepBorder(context: Context) : View(context) {
     private var phase = 0f
     private var anim: android.animation.ValueAnimator? = null
     private val d = resources.displayMetrics.density
+    private var sweep: android.graphics.SweepGradient? = null
+    private var sweepW = 0
+    private var sweepH = 0
 
     init { alpha = 0f; isClickable = false; isFocusable = false }
 
@@ -366,9 +369,10 @@ class SweepBorder(context: Context) : View(context) {
     override fun onDraw(c: Canvas) {
         if (alpha <= 0f) return
         val cx = width / 2f; val cy = height / 2f
-        val sh = android.graphics.SweepGradient(cx, cy,
+        // ⚡ La luz se crea una vez por tamaño; solo se gira
+        val sh = sweep?.takeIf { sweepW == width && sweepH == height } ?: android.graphics.SweepGradient(cx, cy,
             intArrayOf(0x00000000, LightFx.COLORS[0], LightFx.COLORS[1], LightFx.COLORS[2], 0x00000000, 0x00000000),
-            floatArrayOf(0f, 0.08f, 0.16f, 0.24f, 0.32f, 1f))
+            floatArrayOf(0f, 0.08f, 0.16f, 0.24f, 0.32f, 1f)).also { sweep = it; sweepW = width; sweepH = height }
         m.reset(); m.setRotate(phase, cx, cy); sh.setLocalMatrix(m)
         paint.shader = sh
         paint.strokeWidth = 2.6f * d

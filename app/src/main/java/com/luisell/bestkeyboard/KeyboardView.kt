@@ -1839,6 +1839,17 @@ class KeyboardView(context: Context) : View(context) {
 
     // ---------------------------------------------------------------- Dibujo
 
+    // ⚡ Degradados guardados (no crear objetos nuevos en cada dibujo: así no se traba)
+    private var bgGrad: android.graphics.Shader? = null
+    private var bgGradH = 0; private var bgGradA = 0; private var bgGradB = 0
+    private var diaGrad: android.graphics.Shader? = null
+    private var diaKey = FloatArray(3)
+    private var chipGrad: android.graphics.Shader? = null
+    private var chipKey = FloatArray(4)
+    private var loopLine: android.graphics.Shader? = null
+    private var loopGlow: android.graphics.Shader? = null
+    private var loopKey = FloatArray(3)
+
     override fun onDraw(c: Canvas) {
         val p = palette
         val img = bgImage
@@ -1854,7 +1865,12 @@ class KeyboardView(context: Context) : View(context) {
             c.drawColor(alphaOf(0xFF000000.toInt(), bgDim))
         } else if (p.bg2 != p.bg) {
             // Fondo en degradado (temas Océano, Neón, Aurora…)
-            fill.shader = android.graphics.LinearGradient(0f, 0f, 0f, height.toFloat(), p.bg, p.bg2, android.graphics.Shader.TileMode.CLAMP)
+            // ⚡ El degradado se hace una vez y se vuelve a usar (antes se creaba en cada tecla)
+            if (bgGrad == null || bgGradH != height || bgGradA != p.bg || bgGradB != p.bg2) {
+                bgGrad = android.graphics.LinearGradient(0f, 0f, 0f, height.toFloat(), p.bg, p.bg2, android.graphics.Shader.TileMode.CLAMP)
+                bgGradH = height; bgGradA = p.bg; bgGradB = p.bg2
+            }
+            fill.shader = bgGrad
             c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill)
             fill.shader = null
         } else c.drawColor(p.bg)
@@ -2920,7 +2936,11 @@ class KeyboardView(context: Context) : View(context) {
     private fun drawDiamond(c: Canvas, cx: Float, cy: Float, s: Float): Boolean {
         diamondSeen = true
         try {
-            val grad = android.graphics.LinearGradient(cx - s, cy - s, cx + s, cy + s, diaColors, null, android.graphics.Shader.TileMode.CLAMP)
+            if (diaGrad == null || diaKey[0] != cx || diaKey[1] != cy || diaKey[2] != s) {
+                diaGrad = android.graphics.LinearGradient(cx - s, cy - s, cx + s, cy + s, diaColors, null, android.graphics.Shader.TileMode.CLAMP)
+                diaKey[0] = cx; diaKey[1] = cy; diaKey[2] = s
+            }
+            val grad = diaGrad!!
             diaPath.reset()
             diaPath.moveTo(cx, cy - s * 1.05f)
             diaPath.lineTo(cx + s * 0.72f, cy - s * 0.05f)
@@ -3341,12 +3361,19 @@ class KeyboardView(context: Context) : View(context) {
                 // El final de la vuelta: una línea que brilla para saber que llegaste al principio
                 val lx = cx - step / 2f
                 val lh = stripH * 0.3f
-                fill.shader = android.graphics.LinearGradient(0f, cy - lh, 0f, cy + lh,
-                    intArrayOf(alphaOf(p.accent, 0f), alphaOf(p.accent, 0.95f), alphaOf(p.accent, 0f)), null, android.graphics.Shader.TileMode.CLAMP)
+                if (loopLine == null || loopKey[0] != cy || loopKey[1] != lh || loopKey[2] != p.accent.toFloat()) {
+                    loopLine = android.graphics.LinearGradient(0f, cy - lh, 0f, cy + lh,
+                        intArrayOf(alphaOf(p.accent, 0f), alphaOf(p.accent, 0.95f), alphaOf(p.accent, 0f)), null, android.graphics.Shader.TileMode.CLAMP)
+                    loopGlow = android.graphics.RadialGradient(0f, cy, stripH * 0.35f,
+                        alphaOf(p.accent, 0.22f), alphaOf(p.accent, 0f), android.graphics.Shader.TileMode.CLAMP)
+                    loopKey[0] = cy; loopKey[1] = lh; loopKey[2] = p.accent.toFloat()
+                }
+                fill.shader = loopLine
                 c.drawRect(lx - 1f * d, cy - lh, lx + 1f * d, cy + lh, fill)
-                fill.shader = android.graphics.RadialGradient(lx, cy, stripH * 0.35f,
-                    alphaOf(p.accent, 0.22f), alphaOf(p.accent, 0f), android.graphics.Shader.TileMode.CLAMP)
-                c.drawCircle(lx, cy, stripH * 0.35f, fill)
+                c.save(); c.translate(lx, 0f)
+                fill.shader = loopGlow
+                c.drawCircle(0f, cy, stripH * 0.35f, fill)
+                c.restore()
                 fill.shader = null
             }
             if (n == barTools.size && n > 0) {
@@ -3448,9 +3475,14 @@ class KeyboardView(context: Context) : View(context) {
         val pressedChip = stripPressed == TOOL_SHOT
         val base = if (pressedChip) PanelUi.border(p) else PanelUi.fill(p)
         val ga = if (bgImage != null || bgVideo) PanelUi.glassAlpha() else 0xFF
-        fill.shader = android.graphics.LinearGradient(0f, top, 0f, top + h,
-            alphaOf(blendColor(base, 0xFFFFFFFF.toInt(), 0.14f), (if (pressedChip) 0.55f else ga / 255f)),
-            alphaOf(base, (if (pressedChip) 0.35f else ga / 255f * 0.8f)), android.graphics.Shader.TileMode.CLAMP)
+        val ck0 = top; val ck1 = h; val ck2 = base.toFloat(); val ck3 = (if (pressedChip) 1f else 0f) + ga
+        if (chipGrad == null || chipKey[0] != ck0 || chipKey[1] != ck1 || chipKey[2] != ck2 || chipKey[3] != ck3) {
+            chipGrad = android.graphics.LinearGradient(0f, top, 0f, top + h,
+                alphaOf(blendColor(base, 0xFFFFFFFF.toInt(), 0.14f), (if (pressedChip) 0.55f else ga / 255f)),
+                alphaOf(base, (if (pressedChip) 0.35f else ga / 255f * 0.8f)), android.graphics.Shader.TileMode.CLAMP)
+            chipKey[0] = ck0; chipKey[1] = ck1; chipKey[2] = ck2; chipKey[3] = ck3
+        }
+        fill.shader = chipGrad
         c.drawRoundRect(shotRect, h / 2f, h / 2f, fill)
         fill.shader = null
         stroke.color = alphaOf(PanelUi.border(p), 0.55f)

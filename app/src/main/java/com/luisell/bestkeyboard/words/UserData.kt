@@ -50,7 +50,10 @@ class UserData {
     // ---------------------------------------------------------------- 💬 Tus frases completas
 
     /** Una frase que escribiste: las palabras como las escribiste, cuántas veces y el último día. */
-    class Sent(val words: List<String>, var count: Int, var day: Int)
+    class Sent(val words: List<String>, var count: Int, var day: Int) {
+        /** ⚡ Las mismas palabras en minúsculas, hechas una sola vez (no en cada tecla). */
+        val lower: List<String> = words.map { it.lowercase() }
+    }
     /** Clave: la frase en minúsculas sin signos («nos vemos mañana a las 7»). */
     val sentences = LinkedHashMap<String, Sent>()
 
@@ -96,7 +99,7 @@ class UserData {
         for ((_, st) in sentences) {
             val w = st.words
             if (w.size <= 1) continue
-            val lw = w.map { it.lowercase() }
+            val lw = st.lower
             val fresh = 1f + 0.6f / (1 + maxOf(0, now - st.day) / 7)
             // 1) Empieza igual que lo que llevas escrito: es casi seguro la misma frase
             if (lw.size > c.size && lw.subList(0, c.size) == c) {
@@ -104,6 +107,7 @@ class UserData {
                 continue
             }
             // 2) Tus últimas palabras (3 o más) aparecen seguidas dentro de esta frase
+            if (c.size < 3 || c[c.size - 1] !in lw) continue // ⚡ descarte rápido
             val n = minOf(c.size, 6)
             for (k in n downTo 3) {
                 val tail = c.subList(c.size - k, c.size)
