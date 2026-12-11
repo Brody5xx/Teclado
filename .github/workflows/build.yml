@@ -31,7 +31,7 @@ jobs:
         run: |
           set -o pipefail
           python3 tools/ui_strings.py
-          gradle testReleaseUnitTest assembleRelease --no-daemon 2>&1 | tee build.log
+          gradle lintRelease testReleaseUnitTest assembleRelease --no-daemon 2>&1 | tee build.log; cp app/build/reports/lint-results-release.txt app/build/reporte-pruebas.txt || true
 
       - name: Preparar el archivo
         run: cp app/build/outputs/apk/release/app-release.apk BestKeyboard.apk

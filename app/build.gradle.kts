@@ -47,6 +47,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     testOptions { unitTests.isReturnDefaultValues = true }
+    lint { abortOnError = false; checkReleaseBuilds = true; textReport = true; textOutput = file("build/reports/lint-results-release.txt") }
     kotlinOptions {
         jvmTarget = "17"
         // La librería de la IA (ML Kit GenAI) se hizo con un Kotlin más nuevo
