@@ -142,37 +142,49 @@ object CloudText {
         } finally { c.disconnect() }
     }
 
+    /** ¿Es un aviso o un error del servidor (y no una respuesta de verdad)? */
+    fun looksLikeError(t: String): Boolean {
+        val x = t.trim()
+        if (x.isEmpty()) return true
+        if (x.startsWith("{") || x.startsWith("<")) return true // JSON de error o una página web
+        val low = x.lowercase()
+        return low.contains("api key") || low.contains("enter.pollinations") || low.contains("pollinations.ai") ||
+            low.contains("rate limit") || low.contains("too many requests") || low.contains("deprecat") || low.contains("unauthorized")
+    }
+
+    /** La dirección de siempre (como Best Notes): pregunta y devuelve el texto de la respuesta. */
+    fun quickAsk(prompt: String, readMs: Int): String? {
+        val seed = (Math.random() * 1_000_000).toInt()
+        val body = JSONObject().put("model", "openai").put("seed", seed).put("private", true).put("referrer", "misnotas")
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
+        val out = JSONObject(post("https://text.pollinations.ai/openai", body.toString(), "application/json", readMs = readMs))
+        val t = out.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content")?.trim()
+        return t?.takeIf { !looksLikeError(it) }
+    }
+
     /**
-     * 🌸 La IA gratis de Pollinations (la de Best Notes). Primero la dirección NUEVA (gen.pollinations.ai),
-     * que es la que contesta ahora; si falla, la vieja. Hasta 3 vueltas, esperando un poco entre una y otra.
+     * 🌸 La IA gratis de Pollinations (la de Best Notes). Primero la dirección de siempre (text.pollinations.ai),
+     * que contesta sin clave; si falla, la misma por GET. (La dirección nueva, gen.pollinations.ai, ahora pide clave.)
+     * Hasta 3 vueltas, esperando un poco entre una y otra. Un aviso o error del servidor nunca cuenta como respuesta.
      */
     private fun pollinations(prompt: String, until: Long): String? {
         val my = askSeq.incrementAndGet()
-        val waits = longArrayOf(0L, 3000L, 6000L)
+        val waits = longArrayOf(0L, 2500L, 5000L)
         val enc = java.net.URLEncoder.encode(prompt, "UTF-8").replace("+", "%20")
         for (w in waits) {
             if (w > 0) try { Thread.sleep(w) } catch (_: Exception) { }
             if (System.currentTimeMillis() > until || askSeq.get() != my) return null
             val since = System.currentTimeMillis() - lastAsk
-            if (since < 1500L) try { Thread.sleep(1500L - since) } catch (_: Exception) { }
+            if (since < 1200L) try { Thread.sleep(1200L - since) } catch (_: Exception) { }
             lastAsk = System.currentTimeMillis()
-            val seed = (Math.random() * 1_000_000).toInt()
-            // 1) La dirección nueva
-            if (prompt.length <= 5000) try {
-                getText("https://gen.pollinations.ai/text/$enc?model=openai&seed=$seed", 30000)?.let { if (!it.startsWith("{\"error")) return it }
-            } catch (_: Exception) { }
+            // 1) La de siempre (POST)
+            try { quickAsk(prompt, 30000)?.let { return it } } catch (_: Exception) { }
             if (System.currentTimeMillis() > until || askSeq.get() != my) return null
-            // 2) La vieja, como Best Notes
-            try {
-                val body = JSONObject().put("model", "openai").put("seed", seed).put("private", true).put("referrer", "misnotas")
-                    .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
-                val out = JSONObject(post("https://text.pollinations.ai/openai", body.toString(), "application/json", readMs = 30000))
-                val t = out.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content")?.trim()
-                if (!t.isNullOrEmpty()) return t
-            } catch (_: Exception) { }
-            if (System.currentTimeMillis() > until || askSeq.get() != my) return null
+            // 2) La misma por GET
             if (prompt.length <= 5000) try {
-                getText("https://text.pollinations.ai/$enc?model=openai&private=true&referrer=misnotas&seed=$seed", 30000)?.let { return it }
+                val seed = (Math.random() * 1_000_000).toInt()
+                getText("https://text.pollinations.ai/$enc?model=openai&private=true&referrer=misnotas&seed=$seed", 30000)
+                    ?.takeIf { !looksLikeError(it) }?.let { return it }
             } catch (_: Exception) { }
         }
         return null

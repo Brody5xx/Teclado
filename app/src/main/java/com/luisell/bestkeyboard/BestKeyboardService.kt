@@ -4595,6 +4595,19 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
         }
     }
 
+    /**
+     * Saca las opciones de la respuesta de la IA: una por renglón, o separadas por comas si vinieron
+     * todas juntas. Sin números, viñetas ni comillas; nunca el aviso de un error.
+     */
+    private fun formalOptions(raw: String?, word: String): List<String> {
+        if (raw == null || CloudText.looksLikeError(raw)) return emptyList()
+        var parts = raw.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        if (parts.size <= 2 && parts.any { it.contains(',') || it.contains(';') }) parts = parts.flatMap { it.split(',', ';') }
+        return parts.map { it.trim().trimStart('-', '•', '*', ' ').replace(Regex("^\\d+[.)]\\s*"), "").trim('"', '“', '”', '«', '»', ' ', '.') }
+            .filter { it.isNotEmpty() && it.length < 90 && !it.endsWith(":") && !it.equals(word, true) }
+            .distinct().take(6)
+    }
+
     /** Más formal (palabra): opciones más profesionales para lo seleccionado o la palabra donde está el cursor. */
     private fun startFormalWord() {
         if (isPassword) return
@@ -4632,12 +4645,16 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
         val prompt = "Give 5 more formal and professional ways to say \"$target\", in the same language as that text. " +
             "Context where it is used: \"$ctx\". Each option must fit in the same place of the sentence (same grammatical form). " +
             "One option per line. No numbering, no quotes, no explanations."
-        CloudText.ask(prompt, key) { list, err ->
+        var tries = 0
+        lateinit var go: () -> Unit
+        go = { CloudText.ask(prompt, key) { list, err ->
             if (my != aiSeq) return@ask
-            val opts = list?.firstOrNull()?.lines()?.map { it.trim().trimStart('-', '•', '*', ' ').replace(Regex("^\\d+[.)]\\s*"), "").trim('"', ' ') }
-                ?.filter { it.isNotEmpty() && it.length < 80 }?.distinct()?.take(6) ?: emptyList()
+            val opts = formalOptions(list?.firstOrNull(), target)
             if (opts.isEmpty()) {
-                bar.show(title, err ?: L.t("No encontré opciones.", "No options found."), listOf(L.t("Cerrar", "Close") to { closeInfo() }))
+                // La IA contestó raro o no contestó: se intenta otra vez solito antes de decir que no hay
+                if (tries++ < 1) { go(); return@ask }
+                bar.show(title, err ?: L.t("La IA no dio opciones para «$target». Inténtalo otra vez en un momento.", "The AI gave no options for «$target». Try again in a moment."),
+                    listOf(L.t("Intentar otra vez", "Try again") to { startFormalWord() }, L.t("Cerrar", "Close") to { closeInfo() }))
                 return@ask
             }
             val buttons = ArrayList<Pair<String, () -> Unit>>()
@@ -4654,7 +4671,8 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
             })
             buttons.add(L.t("Cerrar", "Close") to { closeInfo() })
             bar.show(title, L.t("Toca una opción para cambiar «$target»:", "Tap an option to replace «$target»:"), buttons)
-        }
+        } }
+        go()
     }
 
     // ---------------------------------------------------------------- Libreta del día y Mis tickets

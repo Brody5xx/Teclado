@@ -2,8 +2,6 @@ package com.luisell.bestkeyboard
 
 import android.os.Handler
 import android.os.Looper
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -40,16 +38,7 @@ object AiNext {
 
     fun cancel() { seq.incrementAndGet() }
 
-    private fun get(prompt: String): String? {
-        val enc = java.net.URLEncoder.encode(prompt, "UTF-8").replace("+", "%20")
-        val c = URL("https://gen.pollinations.ai/text/$enc?model=openai&seed=7").openConnection() as HttpURLConnection
-        c.connectTimeout = 3000; c.readTimeout = 5000
-        c.setRequestProperty("User-Agent", "BestKeyboard")
-        return try {
-            if (c.responseCode !in 200..299) null
-            else c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }.trim().takeIf { it.isNotEmpty() && !it.startsWith("{") }
-        } finally { c.disconnect() }
-    }
+    private fun get(prompt: String): String? = CloudText.quickAsk(prompt, 6000)
 
     /** Deja solo las palabras: sin comillas, sin repetir lo que ya escribiste, máximo 6. */
     private fun clean(raw: String, ctx: String): String? {
