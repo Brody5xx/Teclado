@@ -35,6 +35,8 @@ class ZoomImageView(context: Context) : View(context) {
         set(v) { field = v; flashIdx = -1; invalidate() }
     /** Tocaste un renglón. */
     var onBoxTap: ((Box) -> Unit)? = null
+    /** Deslizaste de lado (sin zoom): 1 = la siguiente, -1 = la anterior. */
+    var onSwipe: ((Int) -> Unit)? = null
     var accent = 0xFF4FD1FF.toInt()
     private var flashIdx = -1
     private var flashT = 0f
@@ -123,6 +125,12 @@ class ZoomImageView(context: Context) : View(context) {
                 start()
             }
             onBoxTap?.invoke(boxes[i])
+            return true
+        }
+        override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
+            // Sin zoom, deslizar de lado pasa a la otra imagen
+            if (zoom > 1.01f || kotlin.math.abs(vx) < kotlin.math.abs(vy) * 1.3f || kotlin.math.abs(vx) < 900f) return false
+            onSwipe?.invoke(if (vx < 0) 1 else -1)
             return true
         }
         override fun onDoubleTap(e: MotionEvent): Boolean {

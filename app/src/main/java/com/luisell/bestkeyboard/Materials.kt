@@ -9,7 +9,8 @@ object Materials {
 
     /** Los de siempre (en inglés, como van en el ticket). */
     val DEFAULTS = listOf(
-        "Cat 6 cable (ft)", "RJ45 connectors", "Keystone jacks", "Patch cables", "Patch panel",
+        "Cat 6 cable (ft)", "RJ45 connectors", "Keystone jacks", "1-port face plate", "2-port face plate", "4-port face plate",
+        "Blank inserts", "Low voltage bracket (mud ring)", "Surface mount box", "Biscuit jack", "Patch cables", "Patch panel",
         "Maglock", "Card reader", "Electric strike", "Door contact", "REX motion sensor", "Request-to-exit button",
         "Power supply", "Backup battery", "IP camera", "Camera mount", "PoE injector", "Network switch",
         "Fiber optic cable (ft)", "Fiber patch cord", "Fiber connectors", "Junction box", "Conduit (ft)",
@@ -21,7 +22,15 @@ object Materials {
         (0 until a.length()).map { a.getString(it) }
     } catch (_: Exception) { emptyList() }
 
-    fun all(p: SharedPreferences): List<String> = (custom(p) + DEFAULTS).distinct()
+    /** Los que más usas salen primero (cuántas veces los has anotado). */
+    private fun used(p: SharedPreferences): JSONObject = try { JSONObject(p.getString("materials_used", "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
+
+    fun all(p: SharedPreferences): List<String> {
+        val u = used(p)
+        val list = (custom(p) + DEFAULTS).distinct()
+        // Orden estable: los más usados arriba; los demás como estaban
+        return list.withIndex().sortedWith(compareByDescending<IndexedValue<String>> { u.optInt(it.value, 0) }.thenBy { it.index }).map { it.value }
+    }
 
     fun addCustom(p: SharedPreferences, name: String) {
         val n = name.trim()
@@ -56,6 +65,7 @@ object Materials {
     }
 
     fun change(p: SharedPreferences, name: String, delta: Int): Int {
+        if (delta > 0) { val u = used(p); u.put(name, u.optInt(name, 0) + 1); p.edit().putString("materials_used", u.toString()).apply() }
         val m = today(p)
         val n = maxOf(0, (m[name] ?: 0) + delta)
         if (n == 0) m.remove(name) else m[name] = n

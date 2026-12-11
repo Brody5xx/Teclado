@@ -21,6 +21,8 @@ class ClipItem(
     val hash: String,
 ) {
     val isImage get() = file != null
+    /** 🔍 El texto que se leyó en la imagen (para buscar capturas por lo que dicen). null = todavía no se leyó. */
+    var ocr: String? = null
 }
 
 /**
@@ -74,7 +76,7 @@ object ClipStore {
                             o.getLong("time"),
                             o.optBoolean("pinned", false),
                             o.optString("hash", ""),
-                        ))
+                        ).also { c -> if (o.has("ocr")) c.ocr = o.getString("ocr") })
                     }
                 }
             } catch (_: Exception) { }
@@ -176,6 +178,8 @@ object ClipStore {
                     save()
                     // Si ya existía igual, se usa el que quedó arriba
                     done?.invoke(items.firstOrNull { it.hash == item.hash } ?: item)
+                    // 🔍 Lee el texto de la imagen (para poder buscarla después)
+                    indexImages(app)
                 }
             } catch (_: Exception) { main.post { done?.invoke(null) } }
         }
@@ -246,6 +250,52 @@ object ClipStore {
     fun ordered(): List<ClipItem> = items.filter { it.pinned } + items.filter { !it.pinned }
 
     fun fileOf(ctx: Context, item: ClipItem): File? = item.file?.let { File(clipsDir(ctx), it) }
+
+    // ---------------------------------------------------------------- 🔍 Leer el texto de las imágenes
+
+    @Volatile private var indexing = false
+    private val recognizer by lazy {
+        com.google.mlkit.vision.text.TextRecognition.getClient(com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions.Builder().build())
+    }
+
+    /** ¿Faltan imágenes por leer? */
+    fun unreadImages(): Int = items.count { it.isImage && it.ocr == null }
+
+    /**
+     * Lee (dentro del teléfono) el texto de las imágenes que todavía no se leyeron, una por una.
+     * [progress] avisa cada vez que termina una (en el hilo principal).
+     */
+    fun indexImages(ctx: Context, progress: (() -> Unit)? = null) {
+        if (indexing || !loaded) return
+        val next = items.firstOrNull { it.isImage && it.ocr == null } ?: return
+        val app = ctx.applicationContext
+        indexing = true
+        val f = fileOf(app, next)
+        io.execute {
+            val bmp = try {
+                val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeFile(f?.path, o)
+                var sm = 1
+                while (maxOf(o.outWidth, o.outHeight) / sm > 2000) sm *= 2
+                android.graphics.BitmapFactory.decodeFile(f?.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sm })
+            } catch (_: Throwable) { null }
+            main.post {
+                fun finish(text: String) {
+                    next.ocr = text.take(4000)
+                    indexing = false
+                    save()
+                    progress?.invoke()
+                    indexImages(app, progress) // la siguiente
+                }
+                if (bmp == null) { finish(""); return@post }
+                try {
+                    recognizer.process(com.google.mlkit.vision.common.InputImage.fromBitmap(bmp, 0))
+                        .addOnSuccessListener { r -> finish(r.text) }
+                        .addOnFailureListener { finish("") }
+                } catch (_: Throwable) { finish("") }
+            }
+        }
+    }
 
     fun uriOf(item: ClipItem): Uri? = item.file?.let { Uri.parse("content://$AUTHORITY/$it") }
 
@@ -324,6 +374,7 @@ object ClipStore {
             o.put("time", it.time)
             o.put("pinned", it.pinned)
             o.put("hash", it.hash)
+            it.ocr?.let { t -> o.put("ocr", t) }
             arr.put(o)
         }
         val text = arr.toString()

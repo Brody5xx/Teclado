@@ -24,6 +24,7 @@ class MonthActivity : UiActivity() {
     private lateinit var title: TextView
     private lateinit var totals: TextView
     private lateinit var holLine: TextView
+    private lateinit var weekLine: TextView
     private lateinit var grid: GridLayout
     private lateinit var detail: LinearLayout
     /** 💵 Tu cheque de la semana (aprox.), debajo del calendario. */
@@ -78,6 +79,13 @@ class MonthActivity : UiActivity() {
         totals.gravity = Gravity.CENTER
         holLine = text("", 12f, faded = true)
         holLine.gravity = Gravity.CENTER
+        weekLine = text("", 12f, faded = true)
+        weekLine.gravity = Gravity.CENTER
+        weekLine.setOnClickListener {
+            prefs.edit().putBoolean(WeekNotice.PREF, !WeekNotice.enabled(this)).apply()
+            WeekNotice.schedule(this)
+            paint()
+        }
         holLine.setOnClickListener {
             prefs.edit().putBoolean(DaysOff.PREF_HOLIDAYS_OFF, !DaysOff.holidaysOff(prefs)).apply()
             try { WorkdayCenter.refresh(this) } catch (_: Throwable) { }
@@ -463,6 +471,10 @@ class MonthActivity : UiActivity() {
         holLine.text = if (DaysOff.holidaysOff(prefs)) tr("Festivos federales (en amarillo): cuentan como día libre. Toca para cambiarlo.", "Federal holidays (in yellow): count as days off. Tap to change.")
             else tr("Festivos federales (en amarillo): se trabajan normal. Toca para cambiarlo.", "Federal holidays (in yellow): normal work days. Tap to change.")
         holLine.setTextColor(0xFFFBBF24.toInt())
+        weekLine.text = if (WeekNotice.enabled(this)) tr("Resumen de la semana: cada viernes a las 5:30 p. m. te llega un aviso con tus horas y tu cheque aprox. Toca para apagarlo.",
+                "Week summary: every Friday at 5:30 p.m. you get an alert with your hours and approx. paycheck. Tap to turn it off.")
+            else tr("Resumen del viernes apagado. Toca para prenderlo.", "Friday summary off. Tap to turn it on.")
+        weekLine.setTextColor(CYAN)
         totals.text = tr("Este mes: ", "This month: ") + WorkDay.dur(monthMs) + "  ·  " + worked + tr(" día(s) trabajado(s)", " day(s) worked")
         showDay(byDay)
     }

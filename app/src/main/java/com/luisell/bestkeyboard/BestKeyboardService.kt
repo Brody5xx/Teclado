@@ -283,6 +283,7 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
     private var refId = ""
     private var refThumb: android.graphics.Bitmap? = null
     private var refPanel: RefPanel? = null
+    private var pinPanel: PinPanel? = null
     private var lastShotThumb: android.graphics.Bitmap? = null
     private var refPkg = ""
     /** El botón de arriba está pidiendo el permiso de fotos (en vez de ofrecer una captura). */
@@ -624,10 +625,23 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
                 ClipStore.addImage(this@BestKeyboardService, u, contentResolver.getType(u)) { item -> if (item != null) pasteImage(item) }
             }
             override fun onRefClose() = closeRef()
+            override fun onRefMove(delta: Int) = refMove(delta)
             override fun onRefFeedback() = onKeyFeedback()
         }
         box.addView(rp, FrameLayout.LayoutParams(-1, -1))
         refPanel = rp
+
+        // 🔢 El PIN de Datos (dentro del teclado)
+        val pp2 = PinPanel(this)
+        pp2.visibility = View.GONE
+        pp2.actions = object : PinPanel.Actions {
+            override fun onPinOk() = showMode(21)
+            override fun onPinBio() = openVault(vaultAll, forceBio = true)
+            override fun onPinBack() = showMode(0)
+            override fun onPinFeedback() = onKeyFeedback()
+        }
+        box.addView(pp2, FrameLayout.LayoutParams(-1, -1))
+        pinPanel = pp2
 
         // Calculadora
         val calc = CalcPanel(this)
@@ -969,9 +983,13 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
             pp.visibility = if (m == 7) View.VISIBLE else View.GONE
             if (m == 7) pp.open()
         }
+        pinPanel?.let { pp ->
+            pp.visibility = if (m == 23) View.VISIBLE else View.GONE
+            if (m == 23) pp.open()
+        }
         refPanel?.let { rp ->
             rp.visibility = if (m == 22) View.VISIBLE else View.GONE
-            if (m == 22) refUri?.let { u -> rp.open(u, refId) }
+            if (m == 22) refUri?.let { u -> rp.open(u, refId); ClipStore.load(this) { refPage() } }
             if (m != 22 && refUri != null && quick == null && shot == null && !shotAsk) clearShot()
         }
         vaultPanel?.let { vp ->
@@ -1229,8 +1247,10 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
      * 🔐 «Datos» dentro del teclado. Primero tu huella o PIN (Android la muestra en su ventanita);
      * al volver, tus cuentas salen aquí mismo, sin cambiar de pantalla.
      */
-    private fun openVault(everything: Boolean) {
+    private fun openVault(everything: Boolean, forceBio: Boolean = false) {
         vaultAll = everything
+        // 🔢 Con PIN propio: se escribe aquí mismo, sin la ventanita de la huella
+        if (!forceBio && prefs.getBoolean("vault_pin_on", false) && VaultPin.isSet(this) && VaultPin.lockedFor(this) == 0L) { showMode(23); return }
         val km = getSystemService(KEYGUARD_SERVICE) as? android.app.KeyguardManager
         if (km != null && !km.isDeviceSecure) { showMode(21); return } // el teléfono no tiene bloqueo
         try {
@@ -1317,11 +1337,47 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
         val s = shot ?: return
         if (s.isVideo) return
         markShotUsed(s.id, s.added)
-        saveShotToClip(s)
         val th = lastShotThumb
         shot = null
         kv?.chipView = false
+        refClipId = -1L
         openRef(s.uri, "shot:" + s.id, th)
+        // Queda en el portapapeles; así se puede pasar a las capturas de antes (deslizando o con las flechas)
+        if (clipHistoryOn && !incognito) ClipStore.addImage(this, s.uri, s.mime) { item ->
+            if (item != null && refId == "shot:" + s.id) { refClipId = item.id; refPage() }
+        }
+    }
+
+    /** 🖼 La captura de la referencia en el portapapeles (para saber cuál es en la lista). */
+    private var refClipId = -1L
+
+    /** Las imágenes del portapapeles, de la más nueva a la más vieja (máximo 10). */
+    private fun refImages(): List<ClipItem> = ClipStore.ordered().filter { it.isImage }.sortedByDescending { it.time }.take(10)
+
+    private fun refPos(list: List<ClipItem>): Int {
+        val id = if (refId.startsWith("clip:")) refId.removePrefix("clip:").toLongOrNull() ?: -1L else refClipId
+        return list.indexOfFirst { it.id == id }
+    }
+
+    /** «2 de 4» y las flechas. */
+    private fun refPage() {
+        val list = refImages()
+        val pos = refPos(list)
+        if (pos < 0) refPanel?.setPage(0, 1) else refPanel?.setPage(pos, list.size)
+    }
+
+    /** Pasa a la captura siguiente (más vieja) o anterior (más nueva). */
+    private fun refMove(delta: Int) {
+        val list = refImages()
+        val pos = refPos(list)
+        val to = (if (pos < 0) 0 else pos + delta)
+        if (to !in list.indices || to == pos) return
+        val item = list[to]
+        val f = ClipStore.fileOf(this, item) ?: return
+        refClipId = item.id
+        refThumb = null
+        openRef(android.net.Uri.fromFile(f), "clip:" + item.id, null)
+        refPanel?.slide(delta)
     }
 
     /** Escribe un texto (del escáner) con el espacio correcto antes. */
@@ -2313,6 +2369,7 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
         phrasePanel?.applyPalette(pal)
         vaultPanel?.applyPalette(pal)
         refPanel?.applyPalette(pal)
+        pinPanel?.applyPalette(pal)
         calcPanel?.applyPalette(pal)
         fxPanel?.applyPalette(pal)
         shotPanel?.applyPalette(pal)

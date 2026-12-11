@@ -34,6 +34,8 @@ class RefPanel(context: Context) : FrameLayout(context) {
         fun onRefPaste()
         /** ✕: ya no necesitas la referencia. */
         fun onRefClose()
+        /** Pasar a otra imagen: 1 = la siguiente (más vieja), -1 = la anterior (más nueva). */
+        fun onRefMove(delta: Int) {}
         fun onRefFeedback()
     }
 
@@ -45,6 +47,9 @@ class RefPanel(context: Context) : FrameLayout(context) {
     private val hint = TextView(context)
     private val zoomLabel = TextView(context)
     private val row = LinearLayout(context)
+    private val pageLabel = TextView(context)
+    private val prevBtn = IconView(context, Icons.BACK, 7.5f)
+    private val nextBtn = IconView(context, Icons.CHEVRON, 6.5f)
     private var palette = Palette.DARK
     private var bmp: Bitmap? = null
     private var key: String? = null
@@ -79,6 +84,22 @@ class RefPanel(context: Context) : FrameLayout(context) {
         zoomLabel.background = PanelUi.rounded(0x99303134.toInt(), d(12f).toFloat())
         zoomLabel.visibility = GONE
         addView(zoomLabel, LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { setMargins(d(12f), d(16f), 0, 0) })
+        // 🖼 Varias capturas: «2 de 4» arriba y flechas a los lados (o desliza de lado)
+        pageLabel.textSize = 12.5f
+        pageLabel.setTextColor(0xFFFFFFFF.toInt())
+        pageLabel.setPadding(d(12f), d(4f), d(12f), d(4f))
+        pageLabel.background = PanelUi.rounded(0x99303134.toInt(), d(12f).toFloat())
+        pageLabel.visibility = GONE
+        addView(pageLabel, LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = d(16f) })
+        for ((b, dir) in listOf(prevBtn to -1, nextBtn to 1)) {
+            circle(b)
+            b.visibility = GONE
+            b.setOnClickListener { actions?.onRefFeedback(); actions?.onRefMove(dir) }
+            addView(b, LayoutParams(d(40f), d(40f), Gravity.CENTER_VERTICAL or (if (dir < 0) Gravity.START else Gravity.END)).apply {
+                if (dir < 0) leftMargin = d(6f) else rightMargin = d(6f); bottomMargin = d(56f)
+            })
+        }
+        zoomView.onSwipe = { dir -> actions?.onRefFeedback(); actions?.onRefMove(dir) }
         hint.textSize = 13f
         hint.setTextColor(0xFFFFFFFF.toInt())
         hint.maxLines = 2
@@ -105,6 +126,21 @@ class RefPanel(context: Context) : FrameLayout(context) {
         pill(L.t("Copiar todo", "Copy all"), false, 1.1f) { copyAll() }
         pill(L.t("Elegir palabras", "Pick words"), false, 1.25f) { bmp?.let { actions?.onRefPick(it) } }
         pill(L.t("Pegar foto", "Paste photo"), false, 0.95f) { actions?.onRefPaste() }
+    }
+
+    /** «2 de 4» y las flechas (si hay más de una imagen). [pos] empieza en 0. */
+    fun setPage(pos: Int, total: Int) {
+        val many = total > 1
+        pageLabel.visibility = if (many) VISIBLE else GONE
+        pageLabel.text = L.t("${pos + 1} de $total", "${pos + 1} of $total")
+        prevBtn.visibility = if (many && pos > 0) VISIBLE else GONE
+        nextBtn.visibility = if (many && pos < total - 1) VISIBLE else GONE
+    }
+
+    /** Pasa a otra imagen con animación (entra del lado al que deslizaste). */
+    fun slide(dir: Int) {
+        zoomView.translationX = d(60f).toFloat() * dir
+        zoomView.animate().translationX(0f).setDuration(240L).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
     }
 
     /** Abre la foto [uri] (o la misma de antes, tal como la dejaste). [id] la identifica. */

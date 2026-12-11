@@ -163,7 +163,8 @@ object WorkdayCenter {
         } catch (_: Exception) { }
         scheduleMorning(ctx)
         try { Forgot.schedule(ctx) } catch (_: Exception) { }
-        try { Plan.scheduleAsk(ctx) } catch (_: Exception) { } // 🗓️ «¿A dónde vas mañana?» // 🔔 «¿se te olvidó?» mientras el día está abierto
+        try { Plan.scheduleAsk(ctx) } catch (_: Exception) { }
+        try { WeekNotice.schedule(ctx) } catch (_: Exception) { } // 📊 el resumen del viernes
         try { scheduleOvertime(ctx) } catch (_: Exception) { }
         try { scheduleNight(ctx) } catch (_: Exception) { }
     }

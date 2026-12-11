@@ -97,6 +97,47 @@ class DataActivity : UiActivity() {
     private fun openAccountNow(id: Long) =
         startActivity(android.content.Intent(this, AccountActivity::class.java).putExtra(AccountActivity.EXTRA_ID, id))
 
+    private lateinit var pinBtn: TextView
+    private lateinit var pinOff: TextView
+
+    private fun paintPin() {
+        val on = prefs.getBoolean("vault_pin_on", false) && VaultPin.isSet(this)
+        pinBtn.text = if (on) tr("✓  PIN prendido · toca para cambiarlo", "✓  PIN on · tap to change it") else tr("Crear mi PIN", "Create my PIN")
+        pinOff.visibility = if (on) View.VISIBLE else View.GONE
+    }
+
+    /** Crear o cambiar el PIN: se escribe dos veces (igual). */
+    private fun pinTap() {
+        fun box() = EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            filters = arrayOf(android.text.InputFilter.LengthFilter(6))
+            textSize = 26f; gravity = Gravity.CENTER; setTextColor(TEXT); setHintTextColor(SUB)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            background = GradientDrawable().apply { setColor(CARD2); cornerRadius = dpf(18f); setStroke(dp(1), CYAN) }
+        }
+        val a = box().apply { hint = tr("PIN nuevo", "New PIN") }
+        val b = box().apply { hint = tr("Otra vez", "Again") }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(a, LinearLayout.LayoutParams(-1, -2))
+        col.addView(b, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        panelDialog(tr("Tu PIN de Datos", "Your Data PIN"), tr("De 4 a 6 números. No uses el mismo del teléfono.", "4 to 6 digits. Don't use your phone's."), col, listOf(
+            PanelBtn(tr("Cancelar", "Cancel"), 1) { true },
+            PanelBtn(tr("Guardar", "Save"), 0) {
+                val x = a.text.toString(); val y = b.text.toString()
+                when {
+                    x.length < 4 -> { toast("Tiene que tener al menos 4 números.", "It needs at least 4 digits."); false }
+                    x != y -> { toast("Los dos no son iguales. Escríbelo otra vez.", "They don't match. Type it again."); b.setText(""); false }
+                    else -> {
+                        VaultPin.set(this, x); prefs.edit().putBoolean("vault_pin_on", true).apply(); paintPin()
+                        toast("Listo: toca el candado en el teclado y escribe tu PIN.", "Done: tap the lock on the keyboard and type your PIN.")
+                        true
+                    }
+                }
+            },
+        ))
+        a.requestFocus()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(android.R.style.Theme_Material_NoActionBar)
         super.onCreate(savedInstanceState)
@@ -181,6 +222,17 @@ class DataActivity : UiActivity() {
             tr("Cuando escribes tu correo en un campo de correo, se guarda solo.", "When you type your email in an email field, it's saved automatically."))
         text(tr("En el teclado: selecciona un texto (correo, contraseña o lo que sea) y arriba sale «Guardar en Datos».",
             "On the keyboard: select some text (email, password or anything) and «Save to Data» shows on top."), 12f, faded = true)
+
+        // 🔢 Abrir Datos con un PIN propio, dentro del teclado (sin la ventanita de la huella)
+        card(tr("PIN dentro del teclado", "PIN inside the keyboard"), Icons.LOCK)
+        text(tr("En vez de la huella, al tocar el candado sale un tecladito de números dentro del teclado y escribes tu PIN de Datos (4 a 6 números). Es distinto al del teléfono. Si te equivocas 5 veces, se bloquea 5 minutos y te pide la huella.",
+            "Instead of the fingerprint, tapping the lock shows a number pad inside the keyboard and you type your Data PIN (4 to 6 digits). It's different from the phone's. After 5 wrong tries it locks for 5 minutes and asks for your fingerprint."), 12.5f, faded = true)
+        pinBtn = button("") { pinTap() }
+        pinOff = button(tr("Volver a la huella", "Go back to fingerprint")) {
+            VaultPin.clear(this); prefs.edit().putBoolean("vault_pin_on", false).apply(); paintPin()
+            toast("Listo: Datos se abre con la huella otra vez.", "Done: Data opens with your fingerprint again.")
+        }
+        paintPin()
         setContentView(sv)
 
         refreshVault()

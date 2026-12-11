@@ -21,6 +21,15 @@ object VoiceText {
         "signo de pregunta" to "?",
         "signo de exclamación" to "!",
         "puntos suspensivos" to "…",
+        "signo de admiración" to "!",
+        "abre paréntesis" to " (",
+        "abrir paréntesis" to " (",
+        "cierra paréntesis" to ")",
+        "cerrar paréntesis" to ")",
+        "abre comillas" to " \u201C",
+        "cierra comillas" to "\u201D",
+        "guion" to " -",
+        "arroba" to "@",
         "coma" to ",",
     )
 
@@ -34,20 +43,31 @@ object VoiceText {
         "exclamation point" to "!",
         "semicolon" to ";",
         "colon" to ":",
+        "open parenthesis" to " (",
+        "close parenthesis" to ")",
+        "open quote" to " \u201C",
+        "close quote" to "\u201D",
+        "at sign" to "@",
         "comma" to ",",
     )
 
     fun process(raw: String, lang: String): String {
         var s = " " + raw.trim() + " "
-        val rules = if (lang == "es") ES else EN
+        // Los dos idiomas (mezclas español e inglés): primero el del idioma en que hablaste
+        val rules = if (lang == "es") ES + EN.filter { it.first != "colon" } else EN + ES
         for ((phrase, sym) in rules) {
             s = Regex("(?i)\\s+" + Regex.escape(phrase) + "(?=[\\s.,;:!?]|$)").replace(s, sym)
         }
+        // «punto» o «period» al final de lo que dijiste = punto final
+        s = Regex("(?i)\\s+(punto|period)\\s*$").replace(s, ".")
         s = s.replace(Regex("[ \\t]+"), " ")
         // Sin espacio antes de signos; un espacio después
         s = s.replace(Regex(" ([.,;:!?…])"), "$1")
         s = s.replace(Regex("([.,;:!?…])(?=[^\\s.,;:!?…\\n])"), "$1 ")
         s = s.replace(Regex(" *\\n *"), "\n")
+        // Paréntesis y comillas pegados a lo de adentro: (así) “así”
+        s = s.replace(Regex("([(\u201C]) +"), "$1").replace(Regex(" +([)\u201D])"), "$1")
+        s = s.replace(Regex("([)\u201D])(?=[\\p{L}\\p{N}])"), "$1 ")
         s = s.trim(' ')
         // ❓ Si es una pregunta y no dijiste el signo, se pone solo
         if (s.isNotEmpty() && s.last().isLetterOrDigit() && looksLikeQuestion(s, lang)) s += "?"

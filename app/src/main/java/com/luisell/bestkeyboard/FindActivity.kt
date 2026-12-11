@@ -26,7 +26,7 @@ class FindActivity : UiActivity() {
     private lateinit var results: LinearLayout
     private lateinit var count: TextView
 
-    private class Hit(val kind: String, val title: String, val text: String, val time: Long)
+    private class Hit(val kind: String, val title: String, val text: String, val time: Long, val image: java.io.File? = null)
 
     private val all = ArrayList<Hit>()
 
@@ -87,11 +87,25 @@ class FindActivity : UiActivity() {
         for (n in WorkStore.notes(prefs)) all.add(Hit("📒", tr("Libreta", "Notebook") + " · " + WorkStore.shortDate(n.time, en), n.text, n.time))
         ClipStore.load(this) {
             runOnUiThread {
-                for (c in ClipStore.ordered()) {
-                    val tx = c.text ?: continue
-                    all.add(Hit("📋", tr("Portapapeles", "Clipboard") + " · " + WorkStore.shortDate(c.time, en), tx, c.time))
+                fun addClips() {
+                    all.removeAll { it.kind == "📋" || it.kind == "🖼" }
+                    for (c in ClipStore.ordered()) {
+                        if (c.isImage) {
+                            // 🔍 Las capturas se buscan por el texto que tienen
+                            val o = c.ocr ?: continue
+                            if (o.isNotBlank()) all.add(Hit("🖼", tr("Imagen del portapapeles", "Clipboard image") + " · " + WorkStore.shortDate(c.time, en), o, c.time, ClipStore.fileOf(this, c)))
+                            continue
+                        }
+                        val tx = c.text ?: continue
+                        all.add(Hit("📋", tr("Portapapeles", "Clipboard") + " · " + WorkStore.shortDate(c.time, en), tx, c.time))
+                    }
                 }
+                addClips()
                 show(box.text.toString())
+                // Las imágenes que faltan por leer se leen ahora (dentro del teléfono)
+                if (ClipStore.unreadImages() > 0) ClipStore.indexImages(this) {
+                    if (!isFinishing) { addClips(); show(box.text.toString()) }
+                }
             }
         }
         box.addTextChangedListener(object : TextWatcher {
@@ -110,7 +124,7 @@ class FindActivity : UiActivity() {
         results.removeAllViews()
         val words = plain(q).split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (words.isEmpty()) {
-            count.text = tr("Busca en tus tickets, la libreta del día y el portapapeles.", "Searches your tickets, the day notebook and the clipboard.")
+            count.text = tr("Busca en tus tickets, la libreta del día y el portapapeles (también el texto que hay en tus capturas).", "Searches your tickets, the day notebook and the clipboard (also the text in your screenshots).")
             return
         }
         val found = all.filter { h -> val t = plain(h.text); words.all { it in t } }.sortedByDescending { it.time }.take(60)
@@ -123,11 +137,27 @@ class FindActivity : UiActivity() {
             c.setPadding(0, dp(10), 0, dp(10))
             val t = TextView(this).apply { text = h.kind + "  " + h.title; textSize = 12f; setTextColor(CYAN) }
             c.addView(t)
-            val body = TextView(this).apply { textSize = 14f; setTextColor(TEXT); maxLines = 5; text = highlight(h.text, words) }
-            c.addView(body)
+            // En una imagen: solo los renglones donde está lo que buscas (eso es lo que se copia)
+            val shown = if (h.image != null) h.text.lines().filter { l -> val pl = plain(l); words.any { it in pl } }.take(4).joinToString("\n").ifBlank { h.text } else h.text
+            val body = TextView(this).apply { textSize = 14f; setTextColor(TEXT); maxLines = 5; text = highlight(shown, words) }
+            if (h.image != null) {
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                val iv = android.widget.ImageView(this).apply {
+                    scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                    clipToOutline = true
+                    background = GradientDrawable().apply { setColor(CARD); cornerRadius = dpf(10f) }
+                    try {
+                        val o = android.graphics.BitmapFactory.Options().apply { inSampleSize = 8 }
+                        setImageBitmap(android.graphics.BitmapFactory.decodeFile(h.image.path, o))
+                    } catch (_: Throwable) { }
+                }
+                row.addView(iv, LinearLayout.LayoutParams(dp(56), dp(56)))
+                row.addView(body, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(12) })
+                c.addView(row)
+            } else c.addView(body)
             c.setOnClickListener {
                 try {
-                    (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Best Keyboard", h.text))
+                    (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Best Keyboard", if (h.image != null) shown else h.text))
                 } catch (_: Exception) { }
                 toast("Copiado. Mantén presionado donde escribes y toca Pegar.", "Copied. Long-press where you type and tap Paste.")
                 finish()
