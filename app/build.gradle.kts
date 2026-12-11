@@ -46,6 +46,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    testOptions { unitTests.isReturnDefaultValues = true }
     kotlinOptions {
         jvmTarget = "17"
         // La librería de la IA (ML Kit GenAI) se hizo con un Kotlin más nuevo
@@ -79,4 +80,5 @@ dependencies {
     implementation("androidx.media3:media3-effect:1.4.1")
     implementation("androidx.media3:media3-common:1.4.1")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20231013") // las pruebas usan JSON de verdad (fuera del teléfono)
 }
