@@ -123,7 +123,7 @@ object TextTools {
 
     /** Quita caracteres invisibles, espacios dobles y renglones vacíos de más. */
     fun clean(s: String): String = s
-        .replace(Regex("[​-‍﻿⁠­]"), "")
+        .replace(Regex("[​-‍\uFEFF⁠­]"), "")
         .replace(' ', ' ').replace('\t', ' ')
         .lines().joinToString("\n") { it.replace(Regex(" {2,}"), " ").trim() }
         .replace(Regex("\n{3,}"), "\n\n")
@@ -136,5 +136,5 @@ object TextTools {
     fun noEmoji(s: String): String = clean(Emo.stripUi(s))
 
     /** Sin ningún espacio (números de serie, MAC, códigos). */
-    fun noSpaces(s: String): String = s.replace(Regex("""\s+"""), "").replace(Regex("[​-‍﻿]"), "")
+    fun noSpaces(s: String): String = s.replace(Regex("""\s+"""), "").replace(Regex("[​-‍\uFEFF]"), "")
 }

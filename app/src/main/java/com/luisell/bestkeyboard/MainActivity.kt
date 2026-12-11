@@ -1516,6 +1516,8 @@ class MainActivity : UiActivity() {
     /** Novedades de cada versión (la primera es la más nueva). */
     private fun releaseNotes(): List<Pair<String, String>> = listOf(
         "12.18.3" to tr("•  Mientras la IA piensa (Respuestas rápidas, Más formal…) también sale el diamante con la luz dando vueltas.", "•  While the AI is thinking (Quick replies, More formal…) the diamond with its spinning light also shows."),
+        "15.18.4" to tr("•  Revisión completa con Android Lint (la herramienta de Google que busca errores): se arreglaron los que podían fallar. La ventana de la huella ya no se cierra en teléfonos con Android 8, se quitaron dos caracteres invisibles del código del texto y los botones de Materiales y del cambio de divisas ya no crean objetos nuevos cada vez que se dibujan (más fluidos).",
+            "•  Full review with Android Lint (Google's tool that finds bugs): the ones that could fail were fixed. The fingerprint window no longer closes on Android 8 phones, two invisible characters were removed from the text code, and the Materials and currency-swap buttons no longer create new objects every time they draw (smoother)."),
         "15.18.3" to tr("•  La app pesa unos 30 MB menos: ya no trae la copia para teléfonos viejos de 32 bits (tu teléfono y todos los nuevos son de 64).\n" +
             "•  Pruebas automáticas: cada versión nueva revisa sola el cálculo del cheque (horas, extra después de 40, almuerzo, descuentos), los festivos, la hora que escribes («442p») y el dictado. Si algo se rompe, la versión no sale.\n" +
             "•  Ajustes abre más rápido: las «versiones anteriores» de Novedades (más de 160) se arman solo cuando las abres.\n" +

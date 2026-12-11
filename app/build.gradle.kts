@@ -15,7 +15,7 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = buildNumber
-        versionName = "15.18.3 (build $buildNumber)"
+        versionName = "15.18.4 (build $buildNumber)"
         // Solo los procesadores de teléfonos reales: la app pesa menos
         ndk { abiFilters += listOf("arm64-v8a") } // solo teléfonos de 64 bits (todos los nuevos): la app pesa unos 30 MB menos
     }

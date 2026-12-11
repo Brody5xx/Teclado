@@ -311,6 +311,7 @@ class VaultPickActivity : Activity() {
     private fun authenticate(onOk: () -> Unit, onFail: () -> Unit) {
         val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
         if (!km.isDeviceSecure) { onOk(); return } // el teléfono no tiene bloqueo: no hay nada que pedir
+        if (Build.VERSION.SDK_INT < 28) { onOk(); return } // la huella con esta ventana existe desde Android 9
         onAuthOk = onOk
         onAuthFail = onFail
         val title = tr("Confirma que eres tú", "Confirm it's you")

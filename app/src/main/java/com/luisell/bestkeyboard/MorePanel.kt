@@ -595,6 +595,7 @@ class ToolArranger(context: Context) : View(context) {
     private val text = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glowLine = Paint(Paint.ANTI_ALIAS_FLAG)
     private val tmp = RectF()
+    private val tmp2 = RectF() // ⚡ se reutiliza al dibujar (no crear uno nuevo cada vez)
 
     // Zonas
     private val barArea = RectF()
@@ -672,11 +673,11 @@ class ToolArranger(context: Context) : View(context) {
         for ((i, t) in showMore.withIndex()) {
             pillRect(i, tmp)
             if (tmp.bottom < gridTop - pillH || tmp.top > height) continue
-            if (t == HOLE) drawHole(c, RectF(tmp), p) else {
+            if (t == HOLE) drawHole(c, tmp2.apply { set(tmp) }, p) else {
                 // Mientras arrastras, los demás tiemblan un poquito: "se pueden mover"
                 val a = wiggle(t, 1.6f)
                 if (a != 0f) { c.save(); c.rotate(a, tmp.centerX(), tmp.centerY()) }
-                drawPill(c, t, RectF(tmp), p, false)
+                drawPill(c, t, tmp2.apply { set(tmp) }, p, false)
                 if (a != 0f) c.restore()
             }
         }
@@ -741,7 +742,7 @@ class ToolArranger(context: Context) : View(context) {
         if (dragging && pending >= 0) {
             val w = width / 2f - 8f * dd
             tmp.set(curX - w / 2, curY - pillH / 2, curX + w / 2, curY + pillH / 2)
-            drawPill(c, pending, RectF(tmp), p, true)
+            drawPill(c, pending, tmp2.apply { set(tmp) }, p, true)
         }
         if (dragging) postInvalidateOnAnimation()
         else if (anim) postInvalidateDelayed(33)

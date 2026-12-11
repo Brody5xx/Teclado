@@ -2910,8 +2910,9 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
             val q = try { SmartFormat.isQuestion(before) } catch (_: Exception) { false }
             if (q && before.isNotEmpty() && before.last() == ' ') {
                 showSlots("?", p.getOrNull(0)?.ifEmpty { null }, p.getOrNull(2) ?: p.getOrNull(1), bold = false, typedLeft = false)
-            } else
-            showSlots(p.getOrNull(1)?.ifEmpty { null }, p.getOrNull(0)?.ifEmpty { null }, p.getOrNull(2), bold = false, typedLeft = false)
+            } else {
+                showSlots(p.getOrNull(1)?.ifEmpty { null }, p.getOrNull(0)?.ifEmpty { null }, p.getOrNull(2), bold = false, typedLeft = false)
+            }
             return
         }
 

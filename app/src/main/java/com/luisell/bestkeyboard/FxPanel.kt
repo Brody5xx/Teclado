@@ -453,6 +453,9 @@ class SwapButton(context: Context) : View(context) {
     private var start = 0L
     private val MS = 650f
 
+    private var fillSh: android.graphics.Shader? = null // ⚡ el degradado se hace una vez
+    private var fillKey = 0f
+
     init { isClickable = true; contentDescription = "Swap" }
 
     fun flash() { start = android.os.SystemClock.uptimeMillis(); postInvalidateOnAnimation() }
@@ -471,7 +474,11 @@ class SwapButton(context: Context) : View(context) {
             glow.shader = android.graphics.RadialGradient(cx, cy, rr, intArrayOf(0x0022D3EE, ((1f - t) * 140).toInt() shl 24 or 0x8B5CF6, 0x008B5CF6), floatArrayOf(0.6f, 0.85f, 1f), android.graphics.Shader.TileMode.CLAMP)
             c.drawCircle(cx, cy, rr, glow)
         }
-        fill.shader = android.graphics.LinearGradient(cx - r, cy - r, cx + r, cy + r, 0xFF22D3EE.toInt(), 0xFF8B5CF6.toInt(), android.graphics.Shader.TileMode.CLAMP)
+        if (fillSh == null || fillKey != cx + cy * 7f + r * 13f) {
+            fillSh = android.graphics.LinearGradient(cx - r, cy - r, cx + r, cy + r, 0xFF22D3EE.toInt(), 0xFF8B5CF6.toInt(), android.graphics.Shader.TileMode.CLAMP)
+            fillKey = cx + cy * 7f + r * 13f
+        }
+        fill.shader = fillSh
         c.drawCircle(cx, cy, r, fill)
         // El brillo blanco que lo cruza en diagonal
         if (on) {
