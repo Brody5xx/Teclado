@@ -135,7 +135,8 @@ class FindActivity : UiActivity() {
             val c = LinearLayout(this)
             c.orientation = LinearLayout.VERTICAL
             c.setPadding(0, dp(10), 0, dp(10))
-            val t = TextView(this).apply { text = h.kind + "  " + h.title; textSize = 12f; setTextColor(CYAN) }
+            val t = TextView(this).apply { textSize = 12f; setTextColor(CYAN) }
+            Emo.apply(t, h.kind + " " + h.title, CYAN, 14f) // ícono dibujado en vez del emoji
             c.addView(t)
             // En una imagen: solo los renglones donde está lo que buscas (eso es lo que se copia)
             val shown = if (h.image != null) h.text.lines().filter { l -> val pl = plain(l); words.any { it in pl } }.take(4).joinToString("\n").ifBlank { h.text } else h.text

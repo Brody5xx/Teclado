@@ -347,7 +347,7 @@ object AutoSites {
             Forgot.ACTION -> { Forgot.check(ctx, rcv); Forgot.schedule(ctx); return }
             Stores.ACTION_BOUGHT -> { Stores.boughtAll(ctx); (ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(4739); return }
             Plan.ACTION_ASK -> { Plan.ask(ctx); return }
-            WeekNotice.ACTION -> { WeekNotice.fire(ctx); return }
+            WeekNotice.ACTION -> { try { WeekNotice.fire(ctx) } catch (_: Throwable) { }; return }
             Plan.ACTION_OFF_TMR -> { Plan.answerTomorrow(ctx, false); return }
             Plan.ACTION_WORK_TMR -> { Plan.answerTomorrow(ctx, true); return }
             Plan.ACTION_STOP -> { Plan.checkStop(ctx, rcv); return }

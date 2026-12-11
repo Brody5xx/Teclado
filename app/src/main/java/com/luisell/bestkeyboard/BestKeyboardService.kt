@@ -422,6 +422,10 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
     }
 
     override fun onCreateInputView(): View {
+        // ⚡ Los paneles que casi no se usan se preparan la primera vez que los abres (el teclado abre más rápido)
+        lazyPanels.clear()
+        calcPanel = null; fxPanel = null; shotPanel = null; handPanel = null; gifPanel = null
+        drivePanel = null; vaultPanel = null; refPanel = null; pinPanel = null
         // Los textos de los paneles siguen al idioma del teclado (español / English)
         L.clearListeners()
         UiTr.init(this)
@@ -602,120 +606,128 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
         phrasePanel = pp
 
         // 🔐 Datos (cuentas y contraseñas) dentro del teclado
-        val vlt = VaultPanel(this)
-        vlt.visibility = View.GONE
-        vlt.actions = object : VaultPanel.Actions {
-            override fun onVaultText(text: String) { showMode(0); insertText(text) }
-            override fun onVaultBack() = showMode(0)
-            override fun onVaultFeedback() = onKeyFeedback()
+        addLazy(21) { // ⚡ se prepara la primera vez que lo abres
+            val vlt = VaultPanel(this)
+            vlt.actions = object : VaultPanel.Actions {
+                override fun onVaultText(text: String) { showMode(0); insertText(text) }
+                override fun onVaultBack() = showMode(0)
+                override fun onVaultFeedback() = onKeyFeedback()
+            }
+            vaultPanel = vlt
+            vlt
         }
-        box.addView(vlt, FrameLayout.LayoutParams(-1, -1))
-        vaultPanel = vlt
 
         // Referencia: la captura grande con el texto para tocar
-        val rp = RefPanel(this)
-        rp.visibility = View.GONE
-        rp.actions = object : RefPanel.Actions {
-            override fun onRefText(text: String) = insertText(text)
-            override fun onRefKeyboard() = showMode(0)
-            override fun onRefPick(bmp: android.graphics.Bitmap) { scanPhoto = bmp; scanFromClip = true; showMode(4) }
-            override fun onRefPaste() {
-                val u = refUri ?: return
-                showMode(0)
-                ClipStore.addImage(this@BestKeyboardService, u, contentResolver.getType(u)) { item -> if (item != null) pasteImage(item) }
+        addLazy(22) { // ⚡ se prepara la primera vez que lo abres
+            val rp = RefPanel(this)
+            rp.actions = object : RefPanel.Actions {
+                override fun onRefText(text: String) = insertText(text)
+                override fun onRefKeyboard() = showMode(0)
+                override fun onRefPick(bmp: android.graphics.Bitmap) { scanPhoto = bmp; scanFromClip = true; showMode(4) }
+                override fun onRefPaste() {
+                    val u = refUri ?: return
+                    showMode(0)
+                    ClipStore.addImage(this@BestKeyboardService, u, contentResolver.getType(u)) { item -> if (item != null) pasteImage(item) }
+                }
+                override fun onRefClose() = closeRef()
+                override fun onRefMove(delta: Int) = refMove(delta)
+                override fun onRefFeedback() = onKeyFeedback()
             }
-            override fun onRefClose() = closeRef()
-            override fun onRefMove(delta: Int) = refMove(delta)
-            override fun onRefFeedback() = onKeyFeedback()
+            refPanel = rp
+            rp
         }
-        box.addView(rp, FrameLayout.LayoutParams(-1, -1))
-        refPanel = rp
 
         // 🔢 El PIN de Datos (dentro del teclado)
-        val pp2 = PinPanel(this)
-        pp2.visibility = View.GONE
-        pp2.actions = object : PinPanel.Actions {
-            override fun onPinOk() = showMode(21)
-            override fun onPinBio() = openVault(vaultAll, forceBio = true)
-            override fun onPinBack() = showMode(0)
-            override fun onPinFeedback() = onKeyFeedback()
+        addLazy(23) { // ⚡ se prepara la primera vez que lo abres
+            val pp2 = PinPanel(this)
+            pp2.actions = object : PinPanel.Actions {
+                override fun onPinOk() = showMode(21)
+                override fun onPinBio() = openVault(vaultAll, forceBio = true)
+                override fun onPinBack() = showMode(0)
+                override fun onPinFeedback() = onKeyFeedback()
+            }
+            pinPanel = pp2
+            pp2
         }
-        box.addView(pp2, FrameLayout.LayoutParams(-1, -1))
-        pinPanel = pp2
 
         // Calculadora
-        val calc = CalcPanel(this)
-        calc.visibility = View.GONE
-        calc.actions = object : CalcPanel.Actions {
-            override fun onCalcInsert(text: String) { showMode(0); insertText(text) }
-            override fun onCalcBack() = showMode(0)
-            override fun onCalcFeedback() = onKeyFeedback()
+        addLazy(8) { // ⚡ se prepara la primera vez que lo abres
+            val calc = CalcPanel(this)
+            calc.actions = object : CalcPanel.Actions {
+                override fun onCalcInsert(text: String) { showMode(0); insertText(text) }
+                override fun onCalcBack() = showMode(0)
+                override fun onCalcFeedback() = onKeyFeedback()
+            }
+            calcPanel = calc
+            calc
         }
-        box.addView(calc, FrameLayout.LayoutParams(-1, -1))
-        calcPanel = calc
 
         // 💱 Divisas
-        val fx = FxPanel(this)
-        fx.visibility = View.GONE
-        fx.actions = object : FxPanel.Actions {
-            override fun onFxInsert(text: String) { showMode(0); insertText(text) }
-            override fun onFxBack() = showMode(0)
-            override fun onFxFeedback() = onKeyFeedback()
+        addLazy(17) { // ⚡ se prepara la primera vez que lo abres
+            val fx = FxPanel(this)
+            fx.actions = object : FxPanel.Actions {
+                override fun onFxInsert(text: String) { showMode(0); insertText(text) }
+                override fun onFxBack() = showMode(0)
+                override fun onFxFeedback() = onKeyFeedback()
+            }
+            fxPanel = fx
+            fx
         }
-        box.addView(fx, FrameLayout.LayoutParams(-1, -1))
-        fxPanel = fx
 
         // 🖼 Elegir el texto de la captura
-        val shp = ShotPanel(this)
-        shp.visibility = View.GONE
-        shp.actions = object : ShotPanel.Actions {
-            override fun onShotTranslate(text: String) { showMode(0); startTr(text, false, true) }
-            override fun onShotBack() { showMode(0); closeInfo() }
-            override fun onShotGallery() { showMode(0); pickFromGallery() }
-            override fun onShotFeedback() = onKeyFeedback()
+        addLazy(19) { // ⚡ se prepara la primera vez que lo abres
+            val shp = ShotPanel(this)
+            shp.actions = object : ShotPanel.Actions {
+                override fun onShotTranslate(text: String) { showMode(0); startTr(text, false, true) }
+                override fun onShotBack() { showMode(0); closeInfo() }
+                override fun onShotGallery() { showMode(0); pickFromGallery() }
+                override fun onShotFeedback() = onKeyFeedback()
+            }
+            shotPanel = shp
+            shp
         }
-        box.addView(shp, FrameLayout.LayoutParams(-1, -1))
-        shotPanel = shp
 
         // ✍️ Chino a mano
-        val hp = HandPanel(this)
-        hp.visibility = View.GONE
-        hp.actions = object : HandPanel.Actions {
-            override fun onHandText(text: String) { target()?.commitText(text, 1); if (ZhExtras.hasChinese(text)) Pinyin.learn(prefs, text) }
-            override fun onHandDelete() = onDeletePress()
-            override fun onHandEnter() = handleEnter()
-            override fun onHandSpace() { target()?.commitText(" ", 1) }
-            override fun onHandSymbols() { page = Page.SYM; rebuild(); showMode(0) }
-            override fun onHandNextLayout() {
-                prefs.edit().putString(Prefs.ZH_LAYOUT, "qwerty").putBoolean(Prefs.ZH_STROKE, false).apply()
-                rebuild(); showMode(0)
+        addLazy(18) { // ⚡ se prepara la primera vez que lo abres
+            val hp = HandPanel(this)
+            hp.actions = object : HandPanel.Actions {
+                override fun onHandText(text: String) { target()?.commitText(text, 1); if (ZhExtras.hasChinese(text)) Pinyin.learn(prefs, text) }
+                override fun onHandDelete() = onDeletePress()
+                override fun onHandEnter() = handleEnter()
+                override fun onHandSpace() { target()?.commitText(" ", 1) }
+                override fun onHandSymbols() { page = Page.SYM; rebuild(); showMode(0) }
+                override fun onHandNextLayout() {
+                    prefs.edit().putString(Prefs.ZH_LAYOUT, "qwerty").putBoolean(Prefs.ZH_STROKE, false).apply()
+                    rebuild(); showMode(0)
+                }
+                override fun onHandFeedback() = onKeyFeedback()
             }
-            override fun onHandFeedback() = onKeyFeedback()
+            handPanel = hp
+            hp
         }
-        box.addView(hp, FrameLayout.LayoutParams(-1, -1))
-        handPanel = hp
 
         // GIFs y stickers
-        val gp = GifPanel(this)
-        gp.visibility = View.GONE
-        gp.actions = object : GifPanel.Actions {
-            override fun onGifPick(file: java.io.File) {
-                pasteUri(android.net.Uri.parse("content://${ClipStore.AUTHORITY}/${file.name}"), "image/gif")
+        addLazy(9) { // ⚡ se prepara la primera vez que lo abres
+            val gp = GifPanel(this)
+            gp.actions = object : GifPanel.Actions {
+                override fun onGifPick(file: java.io.File) {
+                    pasteUri(android.net.Uri.parse("content://${ClipStore.AUTHORITY}/${file.name}"), "image/gif")
+                }
+                override fun onGifBack() = showMode(0)
+                override fun onGifSettings() {
+                    showMode(0)
+                    try {
+                        startActivity(Intent(this@BestKeyboardService, MainActivity::class.java)
+                            .putExtra(MainActivity.EXTRA_GIFS, true)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+                    } catch (_: Exception) { }
+                }
+                override fun onGifFeedback() = onKeyFeedback()
+                override fun onGifSearch() = startSearch(true)
             }
-            override fun onGifBack() = showMode(0)
-            override fun onGifSettings() {
-                showMode(0)
-                try {
-                    startActivity(Intent(this@BestKeyboardService, MainActivity::class.java)
-                        .putExtra(MainActivity.EXTRA_GIFS, true)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
-                } catch (_: Exception) { }
-            }
-            override fun onGifFeedback() = onKeyFeedback()
-            override fun onGifSearch() = startSearch(true)
+            gifPanel = gp
+            gp
         }
-        box.addView(gp, FrameLayout.LayoutParams(-1, -1))
-        gifPanel = gp
 
         // Libreta del día (10) y Mis tickets (11)
         val nb = ListPanel(this)
@@ -755,44 +767,45 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
         ck.onFeedback = { onKeyFeedback() }
         box.addView(ck, FrameLayout.LayoutParams(-1, -1))
         checkPanel = ck
-        val drv = DrivePanel(this)
-        drv.visibility = View.GONE
-        drv.actions = object : DrivePanel.Actions {
-            override fun onDriveVoice() = showMode(3)
-            override fun onDriveStatus() = startStatus()
-            override fun onDriveWorkday(kind: String) {
-                WorkdayCenter.record(this@BestKeyboardService, kind) { e -> WorkdayCenter.toastFor(this@BestKeyboardService, e); maybeAskSaveSite() }
-                showMode(0)
+        addLazy(14) { // ⚡ se prepara la primera vez que lo abres
+            val drv = DrivePanel(this)
+            drv.actions = object : DrivePanel.Actions {
+                override fun onDriveVoice() = showMode(3)
+                override fun onDriveStatus() = startStatus()
+                override fun onDriveWorkday(kind: String) {
+                    WorkdayCenter.record(this@BestKeyboardService, kind) { e -> WorkdayCenter.toastFor(this@BestKeyboardService, e); maybeAskSaveSite() }
+                    showMode(0)
+                }
+                override fun onDriveKeyboard() {
+                    driveSkipEvent = WorkDay.day(prefs).lastOrNull()?.time ?: -1L
+                    setDriveSticky(false)
+                    showMode(0)
+                }
+                override fun onDriveNotDriving() {
+                    setDriving(false)
+                    setDriveSticky(false)
+                    showMode(0)
+                }
+                override fun onDriveFeedback() = onKeyFeedback()
+                override fun onDriveDelete() = onDeletePress()
+                override fun onDriveClearAll() {
+                    // 🗑️ Borra todo lo escrito (se puede recuperar con ↩️ Deshacer)
+                    val ic = currentInputConnection ?: return
+                    snapUndo()
+                    val b = ic.getTextBeforeCursor(20000, 0)?.length ?: 0
+                    val a = ic.getTextAfterCursor(20000, 0)?.length ?: 0
+                    ic.beginBatchEdit()
+                    ic.finishComposingText()
+                    ic.deleteSurroundingText(b, a)
+                    ic.endBatchEdit()
+                    kv?.flashUndo()
+                    lastCorrection = null
+                }
+                override fun onDriveUndo() = doUndo()
             }
-            override fun onDriveKeyboard() {
-                driveSkipEvent = WorkDay.day(prefs).lastOrNull()?.time ?: -1L
-                setDriveSticky(false)
-                showMode(0)
-            }
-            override fun onDriveNotDriving() {
-                setDriving(false)
-                setDriveSticky(false)
-                showMode(0)
-            }
-            override fun onDriveFeedback() = onKeyFeedback()
-            override fun onDriveDelete() = onDeletePress()
-            override fun onDriveClearAll() {
-                // 🗑️ Borra todo lo escrito (se puede recuperar con ↩️ Deshacer)
-                val ic = currentInputConnection ?: return
-                snapUndo()
-                val b = ic.getTextBeforeCursor(20000, 0)?.length ?: 0
-                val a = ic.getTextAfterCursor(20000, 0)?.length ?: 0
-                ic.beginBatchEdit()
-                ic.finishComposingText()
-                ic.deleteSurroundingText(b, a)
-                ic.endBatchEdit()
-                kv?.flashUndo()
-                lastCorrection = null
-            }
-            override fun onDriveUndo() = doUndo()
+            drivePanel = drv
+            drv
         }
-        box.addView(drv, FrameLayout.LayoutParams(-1, -1))
-        drivePanel = drv
         scanPanel = sp
         panelBox = box
 
@@ -922,10 +935,46 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
     }
 
     /** Cambia entre teclas, emojis y portapapeles (los paneles usan la misma altura del teclado). */
+    // ---------------------------------------------------------------- ⚡ Paneles bajo demanda
+
+    private val lazyPanels = HashMap<Int, () -> View>()
+    private var curPal: Palette? = null
+    private var curPanelBg = 0
+
+    private fun addLazy(mode: Int, make: () -> View) { lazyPanels[mode] = make }
+
+    /** Si el panel de ese modo todavía no existe, se crea ahora (con los colores de tu tema). */
+    private fun ensurePanel(m: Int) {
+        val mk = lazyPanels.remove(m) ?: return
+        val box = panelBox ?: return
+        val v = try { mk() } catch (_: Throwable) { return }
+        v.visibility = View.GONE
+        val anchor = tBar?.let { box.indexOfChild(it) } ?: -1
+        if (anchor >= 0) box.addView(v, anchor, FrameLayout.LayoutParams(-1, -1)) else box.addView(v, FrameLayout.LayoutParams(-1, -1))
+        curPal?.let { p ->
+            when (v) {
+                is CalcPanel -> v.applyPalette(p)
+                is FxPanel -> v.applyPalette(p)
+                is ShotPanel -> v.applyPalette(p)
+                is HandPanel -> v.applyPalette(p)
+                is GifPanel -> v.applyPalette(p)
+                is DrivePanel -> v.applyPalette(p)
+                is VaultPanel -> v.applyPalette(p)
+                is RefPanel -> v.applyPalette(p)
+                is PinPanel -> v.applyPalette(p)
+            }
+            v.setBackgroundColor(curPanelBg)
+        }
+    }
+
     private fun showMode(want: Int) {
         // 🛻 Modo manejando fijo: se queda hasta que toques «⌨️ Teclado», la flecha ← o su botón otra vez
         val m = if (want == 0 && !isPassword && driveSticky()) 14 else if (want == 0 && handWanted()) 18 else want
         if (m == 14) setDriveSticky(true)
+        ensurePanel(m)
+        // Lo que se veía antes (para animar lo que aparece)
+        val shownBefore = HashSet<View>()
+        panelBox?.let { b -> for (i in 0 until b.childCount) b.getChildAt(i).let { if (it.visibility == View.VISIBLE) shownBefore.add(it) } }
         mode = m
         val v = kv ?: return
         if (m != 0) { v.reset(); clearSlots() }
@@ -985,17 +1034,17 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
         }
         pinPanel?.let { pp ->
             pp.visibility = if (m == 23) View.VISIBLE else View.GONE
-            if (m == 23) pp.open()
+            if (m == 23) try { pp.open() } catch (_: Throwable) { }
         }
         refPanel?.let { rp ->
             rp.visibility = if (m == 22) View.VISIBLE else View.GONE
-            if (m == 22) refUri?.let { u -> rp.open(u, refId); ClipStore.load(this) { refPage() } }
+            if (m == 22) refUri?.let { u -> try { rp.open(u, refId); ClipStore.load(this) { refPage() } } catch (_: Throwable) { } }
             if (m != 22 && refUri != null && quick == null && shot == null && !shotAsk) clearShot()
         }
         vaultPanel?.let { vp ->
             val was = vp.visibility == View.VISIBLE
             vp.visibility = if (m == 21) View.VISIBLE else View.GONE
-            if (m == 21) vp.open(vaultAll) else if (was) vp.close()
+            try { if (m == 21) vp.open(vaultAll) else if (was) vp.close() } catch (_: Throwable) { }
             // 🔒 Mientras se ven tus datos, no se pueden tomar capturas de pantalla
             try {
                 if (m == 21) window?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
@@ -1032,6 +1081,27 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
         drivePanel?.let { it.visibility = if (m == 14) View.VISIBLE else View.GONE
             if (m == 14) it.open(WorkDay.nextKind(WorkDay.day(prefs))) }
         if (m == 0) { updateAutoCaps(); scheduleUpdate() }
+        animateShown(shownBefore)
+    }
+
+    /** ✨ Todos los paneles aparecen igual: suben un poquito y se aclaran (las teclas vuelven con un fundido). */
+    private fun animateShown(before: Set<View>) {
+        val b = panelBox ?: return
+        val bars = setOf<View?>(tBar, sBar, infoBar, searchBar, codeBar, pyBar, bgVideoView, bgImageView)
+        val lift = 14f * resources.displayMetrics.density
+        for (i in 0 until b.childCount) {
+            val c = b.getChildAt(i)
+            if (c.visibility != View.VISIBLE || c in before || c in bars) continue
+            c.animate().cancel()
+            if (c === kv) {
+                c.alpha = 0.4f
+                c.animate().alpha(1f).setDuration(140L).start()
+            } else {
+                c.alpha = 0f; c.translationY = lift
+                c.animate().alpha(1f).translationY(0f).setDuration(200L)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+            }
+        }
     }
 
     // ---------------------------------------------------------------- Capturas de pantalla
@@ -2387,6 +2457,8 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
         // Con fondo propio, los paneles (emojis, portapapeles, GIFs…) dejan ver tu imagen o video
         val custom = BgMedia.kind(this).isNotEmpty()
         val panelBg = if (custom) (((BgMedia.dim(this) * 255).toInt().coerceIn(0, 255)) shl 24) else pal.bg
+        curPal = pal
+        curPanelBg = panelBg
         panelBox?.let { b ->
             for (i in 0 until b.childCount) {
                 val c = b.getChildAt(i)
@@ -3553,7 +3625,7 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
                 target()?.commitText("", 1)
                 val next = Layouts.zhNext(Prefs.zhLayout(prefs))
                 prefs.edit().putString(Prefs.ZH_LAYOUT, next).putBoolean(Prefs.ZH_STROKE, next == "stroke").apply()
-                if (next == "hand") { handPanel?.let { showMode(18) }; return }
+                if (next == "hand") { showMode(18); return }
                 Stroke.load(this)
                 rebuild()
             }

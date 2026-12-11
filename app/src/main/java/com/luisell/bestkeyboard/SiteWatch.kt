@@ -67,6 +67,9 @@ class SiteWatch : Service() {
     private var firstOut = 0L
     private var outCount = 0
     private var siteName = ""
+    /** 🔋 Ahorro: llevas rato quieto adentro, lejos de la orilla: se revisa cada 2 minutos en vez de cada minuto. */
+    private var slow = false
+    private var calmSince = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -102,16 +105,18 @@ class SiteWatch : Service() {
 
     /** [highAcc] = GPS fino cada 3 s; si no, cada minuto con poca batería. */
     @SuppressLint("MissingPermission")
-    private fun request(highAcc: Boolean) {
+    private fun request(highAcc: Boolean, relaxed: Boolean = false) {
         val client = try { LocationServices.getFusedLocationProviderClient(this) } catch (_: Throwable) { return }
         cb?.let { try { client.removeLocationUpdates(it) } catch (_: Throwable) { } }
         fine = highAcc
+        slow = !highAcc && relaxed
         val c = object : LocationCallback() {
             override fun onLocationResult(r: LocationResult) { for (l in r.locations) onFix(l) }
         }
         cb = c
         val req = if (highAcc) LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 3000L).setMinUpdateIntervalMillis(2000L).build()
-            else LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, 60_000L).setMinUpdateIntervalMillis(30_000L).build()
+            else LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, if (relaxed) 120_000L else 60_000L)
+                .setMinUpdateIntervalMillis(if (relaxed) 60_000L else 30_000L).build()
         try { client.requestLocationUpdates(req, c, Looper.getMainLooper()) } catch (_: Throwable) { }
         if (highAcc) {
             // El GPS fino dura 6 minutos; si no pasó nada, vuelve a lo de poca batería
@@ -136,9 +141,19 @@ class SiteWatch : Service() {
         Location.distanceBetween(s.lat, s.lon, l.latitude, l.longitude, d)
         val far = d[0] > Geo.fenceRadius(p, s) + (if (weak) 200f else 60f)
         when {
-            w == true -> { lastInside = t; outCount = 0; firstOut = 0L }
+            w == true -> {
+                lastInside = t; outCount = 0; firstOut = 0L
+                // 🔋 Quieto y bien adentro por 30 minutos: se revisa con calma (al subirte a la camioneta vuelve al GPS fino solo)
+                val deep = d[0] < Geo.fenceRadius(p, s) * 0.6f
+                if (!deep) { calmSince = 0L; if (slow && !fine) request(false) }
+                else {
+                    if (calmSince == 0L) calmSince = now
+                    if (!fine && !slow && now - calmSince > 30 * 60_000L) request(false, relaxed = true)
+                }
+            }
             w == false && l.accuracy <= 60f -> {
                 outCount++
+                calmSince = 0L
                 if (outCount == 1) { firstOut = t; if (!fine) request(true) } // ¡te mueves! GPS fino ya
                 val vin = p.getLong("veh_in", 0L)
                 val inTruck = vin > lastInside - 5 * 60_000L && vin > p.getLong("veh_out", 0L)

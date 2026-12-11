@@ -69,8 +69,6 @@ class PinPanel(context: Context) : FrameLayout(context) {
         sub.text = if (lock > 0) L.t("Muchos intentos. Usa la huella (o espera ${lock / 60000 + 1} min).", "Too many tries. Use your fingerprint (or wait ${lock / 60000 + 1} min).")
             else L.t("Escribe tu PIN de Datos", "Type your Data PIN")
         paintDots()
-        alpha = 0f; translationY = d(16f).toFloat()
-        animate().alpha(1f).translationY(0f).setDuration(220L).start()
     }
 
     private fun paintDots() {

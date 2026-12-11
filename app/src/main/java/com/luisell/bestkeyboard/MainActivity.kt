@@ -1512,6 +1512,16 @@ class MainActivity : UiActivity() {
     /** Novedades de cada versión (la primera es la más nueva). */
     private fun releaseNotes(): List<Pair<String, String>> = listOf(
         "12.18.3" to tr("•  Mientras la IA piensa (Respuestas rápidas, Más formal…) también sale el diamante con la luz dando vueltas.", "•  While the AI is thinking (Quick replies, More formal…) the diamond with its spinning light also shows."),
+        "15.18.2" to tr("•  Abre más rápido: 9 paneles que casi no se usan (calculadora, divisas, GIFs, chino a mano, manejando, Datos, PIN, referencia y captura) ya no se preparan al abrir el teclado; se preparan la primera vez que los tocas.\n" +
+            "•  Animaciones parejas: todos los paneles aparecen igual, subiendo un poquito con un fundido suave; y las teclas vuelven con un fundido.\n" +
+            "•  Sin emojis en los botones de la app: el emoji del principio se cambia por un ícono dibujado, junto al texto.\n" +
+            "•  Menos batería en Mi jornada: si llevas 30 minutos quieto y bien adentro de un sitio, se revisa tu ubicación cada 2 minutos en vez de cada minuto. Al acercarte a la orilla o subirte a la camioneta, vuelve a lo rápido solo.\n" +
+            "•  Más seguro: si un panel falla al abrirse, el teclado ya no se cierra. Se quitó código viejo que ya no se usaba y se agregaron traducciones revisadas de los textos nuevos.",
+            "•  Opens faster: 9 rarely used panels (calculator, currencies, GIFs, Chinese handwriting, driving, Data, PIN, reference and screenshot) are no longer prepared when the keyboard opens; they're prepared the first time you tap them.\n" +
+            "•  Matching animations: every panel appears the same way, rising a little with a soft fade; and the keys come back with a fade.\n" +
+            "•  No emojis on the app's buttons: the leading emoji becomes a drawn icon next to the text.\n" +
+            "•  Less battery in My workday: if you've been still and well inside a site for 30 minutes, your location is checked every 2 minutes instead of every minute. Near the edge or getting in the truck, it goes back to fast by itself.\n" +
+            "•  Safer: if a panel fails to open, the keyboard no longer closes. Old unused code was removed and reviewed translations were added for the new texts."),
         "15.18.1" to tr("•  Más suave y fluido: el teclado ya no crea sus degradados de colores en cada tecla que tocas (el fondo, el diamante, el botón de la captura y la luz de la barra); los hace una vez y los vuelve a usar. Las sugerencias que aprenden tus frases también trabajan menos en cada tecla. Menos trabajo = menos tirones al escribir rápido.",
             "•  Smoother: the keyboard no longer creates its color gradients on every key you tap (the background, the diamond, the screenshot button and the bar's light); it makes them once and reuses them. The suggestions that learn your sentences also do less work per key. Less work = fewer stutters when typing fast."),
         "15.18.0" to tr("•  Varias capturas en la referencia: arriba dice «1 de 4»; pasa a las capturas de antes con las flechas de los lados o deslizando de lado.\n" +

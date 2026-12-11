@@ -826,6 +826,11 @@ abstract class UiActivity : Activity() {
                 null,
             )
         }
+        // Sin emojis en los botones: el emoji del principio se cambia por un ícono dibujado, junto al texto en el medio
+        if (Emo.split(label).first >= 0 || Emo.split(label).second != label) {
+            Emo.apply(b, label, if (primary) 0xFF0B0D12.toInt() else CYAN, 17f)
+            Emo.center(b, top = false)
+        }
         col.addView(b, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         return b
     }
