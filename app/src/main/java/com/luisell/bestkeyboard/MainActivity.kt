@@ -1298,16 +1298,20 @@ class MainActivity : UiActivity() {
         val toggle = button(tr("Ver versiones anteriores", "See older versions")) {}
         toggle.setOnClickListener {
             val show = older.visibility != View.VISIBLE
+            // ⚡ Las versiones viejas se arman solo la primera vez que las abres (antes se armaban todas al abrir la app)
+            if (show && older.childCount == 0) {
+                val keep = col
+                col = older
+                for ((v, body) in notes.drop(1)) {
+                    subTitle(tr("Versión ", "Version ") + v)
+                    text(body, 13f, faded = true)
+                }
+                col = keep
+            }
             older.visibility = if (show) View.VISIBLE else View.GONE
             toggle.text = if (show) tr("Ocultar versiones anteriores", "Hide older versions") else tr("Ver versiones anteriores", "See older versions")
         }
         col.addView(older)
-        col = older
-        for ((v, body) in notes.drop(1)) {
-            subTitle(tr("Versión ", "Version ") + v)
-            text(body, 13f, faded = true)
-        }
-        col = root
 
         // Para revisar problemas: qué pidió el último cuadro de texto
         val diag = TextView(this)
@@ -1512,6 +1516,14 @@ class MainActivity : UiActivity() {
     /** Novedades de cada versión (la primera es la más nueva). */
     private fun releaseNotes(): List<Pair<String, String>> = listOf(
         "12.18.3" to tr("•  Mientras la IA piensa (Respuestas rápidas, Más formal…) también sale el diamante con la luz dando vueltas.", "•  While the AI is thinking (Quick replies, More formal…) the diamond with its spinning light also shows."),
+        "15.18.3" to tr("•  La app pesa unos 30 MB menos: ya no trae la copia para teléfonos viejos de 32 bits (tu teléfono y todos los nuevos son de 64).\n" +
+            "•  Pruebas automáticas: cada versión nueva revisa sola el cálculo del cheque (horas, extra después de 40, almuerzo, descuentos), los festivos, la hora que escribes («442p») y el dictado. Si algo se rompe, la versión no sale.\n" +
+            "•  Ajustes abre más rápido: las «versiones anteriores» de Novedades (más de 160) se arman solo cuando las abres.\n" +
+            "•  Portapapeles: se borran solas las imágenes sueltas que quedaban guardadas sin usarse (ocupaban espacio).",
+            "•  The app is about 30 MB smaller: it no longer includes the copy for old 32-bit phones (your phone and all new ones are 64-bit).\n" +
+            "•  Automatic tests: every new version checks by itself the paycheck math (hours, overtime after 40, lunch, deductions), holidays, the time you type («442p») and dictation. If something breaks, the version doesn't ship.\n" +
+            "•  Settings opens faster: the «older versions» in What's new (over 160) are built only when you open them.\n" +
+            "•  Clipboard: leftover images that stayed saved without being used are deleted by themselves (they took up space)."),
         "15.18.2" to tr("•  Abre más rápido: 9 paneles que casi no se usan (calculadora, divisas, GIFs, chino a mano, manejando, Datos, PIN, referencia y captura) ya no se preparan al abrir el teclado; se preparan la primera vez que los tocas.\n" +
             "•  Animaciones parejas: todos los paneles aparecen igual, subiendo un poquito con un fundido suave; y las teclas vuelven con un fundido.\n" +
             "•  Sin emojis en los botones de la app: el emoji del principio se cambia por un ícono dibujado, junto al texto.\n" +

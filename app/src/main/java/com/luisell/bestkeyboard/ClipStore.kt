@@ -88,6 +88,7 @@ object ClipStore {
                 for (p in pending.asReversed()) insert(p)
                 loaded = true
                 loading = false
+                sweepOrphans(d)
                 val w = ArrayList(waiting)
                 waiting.clear()
                 w.forEach { it() }
@@ -128,6 +129,21 @@ object ClipStore {
     }
 
     /** Borra lo que tiene más de 48 horas (menos lo fijado 📌). Devuelve true si borró algo. */
+    /** 🧹 Borra las imágenes que quedaron sueltas (copias repetidas o de elementos ya borrados). */
+    private fun sweepOrphans(d: File) {
+        val keep = items.mapNotNull { it.file }.toHashSet()
+        io.execute {
+            try {
+                val now = System.currentTimeMillis()
+                d.listFiles()?.forEach { f ->
+                    val n = f.name
+                    // Solo imágenes del portapapeles, que nadie usa, y de hace más de 10 minutos (por si se están guardando)
+                    if (n.startsWith("img_") && n !in keep && now - f.lastModified() > 10 * 60_000L) f.delete()
+                }
+            } catch (_: Exception) { }
+        }
+    }
+
     fun purgeOld(): Boolean {
         val limit = System.currentTimeMillis() - KEEP_MS
         val old = items.filter { !it.pinned && it.time < limit }
@@ -176,8 +192,10 @@ object ClipStore {
                     insert(item)
                     changed()
                     save()
-                    // Si ya existía igual, se usa el que quedó arriba
-                    done?.invoke(items.firstOrNull { it.hash == item.hash } ?: item)
+                    // Si ya existía igual, se usa el que quedó arriba (y la copia repetida se borra: no ocupa espacio)
+                    val kept = items.firstOrNull { it.hash == item.hash } ?: item
+                    if (kept.file != name) io.execute { File(d, name).delete() }
+                    done?.invoke(kept)
                     // 🔍 Lee el texto de la imagen (para poder buscarla después)
                     indexImages(app)
                 }

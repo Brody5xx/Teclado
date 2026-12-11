@@ -15,9 +15,9 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = buildNumber
-        versionName = "15.18.2 (build $buildNumber)"
+        versionName = "15.18.3 (build $buildNumber)"
         // Solo los procesadores de teléfonos reales: la app pesa menos
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        ndk { abiFilters += listOf("arm64-v8a") } // solo teléfonos de 64 bits (todos los nuevos): la app pesa unos 30 MB menos
     }
 
     // Firma fija: así cada APK nuevo se instala ENCIMA del anterior sin borrar nada
