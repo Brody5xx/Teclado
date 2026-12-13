@@ -999,18 +999,17 @@ class MainActivity : UiActivity() {
         switch(tr("Modo incógnito", "Incognito mode"), Prefs.INCOGNITO, false,
             tr("No aprende ni guarda nada de lo que escribes o copias. También se prende solo en las pestañas privadas. Lo prendes rápido con el botón «Modo incógnito» en ⋯.",
                 "It doesn't learn or save anything you type or copy. It also turns on by itself in private tabs. Turn it on quickly with the «Incognito mode» button in ⋯."))
-        // 🕶 Las apps donde siempre se pone en incógnito solo
+        // 🕶 Las apps donde siempre se pone en incógnito: por privacidad NO se muestran sus nombres aquí
         val incApps = (prefs.getString(Prefs.INCOGNITO_APPS, "") ?: "").split('|').filter { it.isNotEmpty() }
-        text(if (incApps.isEmpty()) tr("Se pone solo en las pestañas incógnito o privadas (Chrome, Brave, Samsung Internet, Firefox, Edge…); en las pestañas normales el teclado es normal. También en los navegadores privados (Firefox Focus, Tor). Para que se ponga solo en otra app: ábrela, toca ⋯ › «Modo incógnito» › «Siempre en …».",
-                "It turns on by itself in incognito or private tabs (Chrome, Brave, Samsung Internet, Firefox, Edge…); in normal tabs the keyboard is normal. Also in private browsers (Firefox Focus, Tor). To make it turn on by itself in another app: open it, tap ⋯ › «Incognito mode» › «Always in …».")
-            else tr("También se pone solo en estas apps (toca una para quitarla):", "It also turns on by itself in these apps (tap one to remove it):"), 12.5f, faded = true)
-        for (pk in incApps) {
-            val nm = try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pk, 0)).toString() } catch (_: Exception) { pk }
-            button(nm + "  ✕") {
-                val left = incApps.filter { it != pk }
-                prefs.edit().putString(Prefs.INCOGNITO_APPS, left.joinToString("|")).apply()
-                recreate()
-            }
+        // Los navegadores no hacen falta en la lista (ellos avisan solos cuando la pestaña es privada): se quitan
+        val keep = incApps.filter { pk -> !(pk.contains("browser") || pk.contains("chrome") || pk.contains("firefox") || pk.contains("brave") || pk.contains("sbrowser") || pk == "com.microsoft.emmx" || pk.contains("opera") || pk.contains("duckduckgo")) }
+        if (keep.size != incApps.size) prefs.edit().putString(Prefs.INCOGNITO_APPS, keep.joinToString("|")).apply()
+        text(tr("Para que se ponga solo en otra app: ábrela, toca ⋯ › «Modo incógnito» › «Siempre en …».",
+            "To make it turn on by itself in another app: open it, tap ⋯ › «Incognito mode» › «Always in …»."), 12.5f, faded = true)
+        if (keep.isNotEmpty()) button(tr("Quitar las apps que elegí", "Remove the apps I chose")) {
+            prefs.edit().remove(Prefs.INCOGNITO_APPS).apply()
+            toast("Listo: el incógnito ya no se pone solo en esas apps.", "Done: incognito no longer turns on by itself in those apps.")
+            recreate()
         }
 
         cardGroup = "ai"
@@ -1313,13 +1312,6 @@ class MainActivity : UiActivity() {
         }
         col.addView(older)
 
-        // Para revisar problemas: qué pidió el último cuadro de texto
-        val diag = TextView(this)
-        diag.text = tr("Último cuadro de texto: ", "Last text box: ") + (prefs.getString(Prefs.LAST_FIELD, "—") ?: "—")
-        diag.textSize = 10f
-        diag.setTextColor(LINE)
-        diag.gravity = Gravity.CENTER
-        root.addView(diag, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(20) })
 
         val foot = TextView(this)
         foot.text = tr("Hecho con cariño · Best Keyboard", "Made with care · Best Keyboard")
@@ -1516,6 +1508,8 @@ class MainActivity : UiActivity() {
     /** Novedades de cada versión (la primera es la más nueva). */
     private fun releaseNotes(): List<Pair<String, String>> = listOf(
         "12.18.3" to tr("•  Mientras la IA piensa (Respuestas rápidas, Más formal…) también sale el diamante con la luz dando vueltas.", "•  While the AI is thinking (Quick replies, More formal…) the diamond with its spinning light also shows."),
+        "15.18.5" to tr("•  Más privacidad en el incógnito: Ajustes ya no muestra en qué apps se pone solo el incógnito (solo un botón para quitarlas, sin nombres), los navegadores se quitaron de esa lista (ellos avisan solos cuando la pestaña es privada) y abajo de Ajustes ya no sale «Último cuadro de texto» con el nombre de la app. En incógnito el teclado tampoco anota en qué app estabas.",
+            "•  More incognito privacy: Settings no longer shows which apps incognito turns on in (just a button to remove them, no names), browsers were removed from that list (they report private tabs by themselves) and the bottom of Settings no longer shows «Last text box» with the app's name. In incognito the keyboard doesn't note which app you were in either."),
         "15.18.4" to tr("•  Revisión completa con Android Lint (la herramienta de Google que busca errores): se arreglaron los que podían fallar. La ventana de la huella ya no se cierra en teléfonos con Android 8, se quitaron dos caracteres invisibles del código del texto y los botones de Materiales y del cambio de divisas ya no crean objetos nuevos cada vez que se dibujan (más fluidos).",
             "•  Full review with Android Lint (Google's tool that finds bugs): the ones that could fail were fixed. The fingerprint window no longer closes on Android 8 phones, two invisible characters were removed from the text code, and the Materials and currency-swap buttons no longer create new objects every time they draw (smoother)."),
         "15.18.3" to tr("•  La app pesa unos 30 MB menos: ya no trae la copia para teléfonos viejos de 32 bits (tu teléfono y todos los nuevos son de 64).\n" +

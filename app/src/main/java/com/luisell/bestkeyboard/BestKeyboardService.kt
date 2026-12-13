@@ -2194,11 +2194,13 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
         val noSuggestions = (type and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0 &&
             !prefs.getBoolean(Prefs.SUGGEST_ALL_APPS, true)
         fieldSuggest = cls == InputType.TYPE_CLASS_TEXT && !isPassword && commaMode == "," && !noSuggestions
-        prefs.edit().putString(Prefs.LAST_FIELD,
-            "${info.packageName} · 0x${Integer.toHexString(type)} · 0x${Integer.toHexString(info.imeOptions)}").apply()
         fieldCorrect = fieldSuggest && variation != InputType.TYPE_TEXT_VARIATION_FILTER
         val wasIncognito = incognito
         incognito = manualIncognito || autoIncognito(info)
+        // Qué pidió el último cuadro de texto (para revisar problemas). En incógnito no se anota nada (ni la app)
+        if (incognito) prefs.edit().remove(Prefs.LAST_FIELD).apply()
+        else prefs.edit().putString(Prefs.LAST_FIELD,
+            "${info.packageName} · 0x${Integer.toHexString(type)} · 0x${Integer.toHexString(info.imeOptions)}").apply()
         // 🕶 La barra espaciadora y el ojito se pintan YA con lo de esta pestaña (antes salía lo de la anterior)
         kv?.spaceLabel = langLabel()
         if (incognito != wasIncognito) kv?.invalidate()
