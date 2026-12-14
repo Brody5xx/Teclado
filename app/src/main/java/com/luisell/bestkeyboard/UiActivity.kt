@@ -170,6 +170,63 @@ abstract class UiActivity : Activity() {
     }
 
     /** Un botón del panel: [kind] 0 = principal (degradado), 1 = normal, 2 = peligro (rojo suave). [act] devuelve true para cerrar. */
+    /**
+     * 🗑 Confirmar que borras una hora de tu jornada: tarjeta con el bote de basura en un círculo rojo que late,
+     * el nombre (sin emoji) y la hora en grande, y qué pasa al borrarla. Botones «Cancelar» y «Borrar».
+     */
+    protected fun confirmDeleteTime(label: String, time: Long, onDelete: () -> Unit) {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = GradientDrawable().apply { setColor(CARD2); cornerRadius = dpf(20f); setStroke(dp(1), 0x55F87171) }
+        }
+        val icon = IconView(this, Icons.TRASH, 9f).apply {
+            color = 0xFFFCA5A5.toInt()
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x33F87171) }
+        }
+        row.addView(icon, LinearLayout.LayoutParams(dp(46), dp(46)))
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, 0, 0) }
+        texts.addView(TextView(this).apply {
+            text = Emo.strip(label).trim(); textSize = 16f; setTextColor(TEXT); maxLines = 2
+            setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
+        })
+        texts.addView(TextView(this).apply {
+            text = WorkStore.time(time); textSize = 24f; setTextColor(0xFFFCA5A5.toInt())
+            setTypeface(Typeface.create("sans-serif", Typeface.BOLD))
+        })
+        row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+        box.addView(row, LinearLayout.LayoutParams(-1, -2))
+        box.addView(TextView(this).apply {
+            text = tr("Se quita de tu jornada y del ticket, y tus horas y tu cheque se calculan otra vez.",
+                "It's removed from your workday and the ticket, and your hours and paycheck are recalculated.")
+            textSize = 12.5f; setTextColor(SUB); setLineSpacing(0f, 1.15f); setPadding(dp(4), dp(12), dp(4), dp(4))
+        })
+        // El círculo rojo late suave (para que se note que es borrar)
+        val pulse = android.animation.ObjectAnimator.ofPropertyValuesHolder(icon,
+            android.animation.PropertyValuesHolder.ofFloat("scaleX", 1f, 1.12f, 1f),
+            android.animation.PropertyValuesHolder.ofFloat("scaleY", 1f, 1.12f, 1f)).apply {
+            duration = 1100L; repeatCount = android.animation.ValueAnimator.INFINITE; startDelay = 300L; start()
+        }
+        var dlg: android.app.Dialog? = null
+        var done = false
+        dlg = panelDialog(tr("¿Borrar esta hora?", "Delete this time?"), null, box, listOf(
+            PanelBtn(tr("Cancelar", "Cancel"), 1) { true },
+            PanelBtn(tr("Borrar", "Delete"), 2) {
+                if (!done) {
+                    done = true
+                    // Se va hacia un lado y se desvanece; después se cierra y se borra
+                    row.animate().translationX(dp(60).toFloat()).alpha(0f).setDuration(220L).withEndAction {
+                        try { dlg?.dismiss() } catch (_: Exception) { }
+                        onDelete()
+                    }.start()
+                }
+                false
+            },
+        ))
+        dlg.setOnDismissListener { pulse.cancel() }
+    }
+
     protected class PanelBtn(val label: String, val kind: Int, val act: () -> Boolean)
 
     /**

@@ -520,10 +520,9 @@ class MonthActivity : UiActivity() {
         map.onMarkTap = { m ->
             choiceDialog(m.info.ifEmpty { m.label } + " · " + m.label, listOf(tr("Cambiar la hora", "Change the time") to null, tr("Borrar", "Delete") to null)) { w ->
                 if (w == 0) TimeSetActivity.open(this, eventTime = m.time)
-                else android.app.AlertDialog.Builder(this)
-                    .setMessage(tr("¿Borrar «${m.info} · ${m.label}»?", "Delete «${m.info} · ${m.label}»?"))
-                    .setPositiveButton(tr("Borrar", "Delete")) { _, _ -> WorkDay.remove(prefs, m.time); WorkdayCenter.refresh(this); paint() }
-                    .setNegativeButton(tr("Cancelar", "Cancel"), null).show()
+                else confirmDeleteTime(listOf(m.label, m.info).filter { it.isNotBlank() }.joinToString(" · "), m.time) {
+                    WorkDay.remove(prefs, m.time); WorkdayCenter.refresh(this); paint()
+                }
             }
         }
         map.mapLabel = tr("Mapa", "Map"); map.satLabel = tr("Satélite", "Satellite")
@@ -615,10 +614,7 @@ class MonthActivity : UiActivity() {
             row.addView(n, LinearLayout.LayoutParams(0, -2, 1f))
             val del = TextView(this).apply { text = "✕"; textSize = 16f; setTextColor(SUB); gravity = Gravity.CENTER }
             del.setOnClickListener {
-                android.app.AlertDialog.Builder(this)
-                    .setMessage(tr("¿Borrar «${WorkDay.labelOf(e)} · ${WorkStore.time(e.time)}»?", "Delete «${WorkDay.labelOf(e)} · ${WorkStore.time(e.time)}»?"))
-                    .setPositiveButton(tr("Borrar", "Delete")) { _, _ -> WorkDay.remove(prefs, e.time); WorkdayCenter.refresh(this); paint() }
-                    .setNegativeButton(tr("Cancelar", "Cancel"), null).show()
+                confirmDeleteTime(WorkDay.labelOf(e), e.time) { WorkDay.remove(prefs, e.time); WorkdayCenter.refresh(this); paint() }
             }
             row.addView(del, LinearLayout.LayoutParams(dp(40), dp(36)))
             row.setOnClickListener { TimeSetActivity.open(this, eventTime = e.time) }
