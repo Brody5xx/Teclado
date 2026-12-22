@@ -30,6 +30,8 @@ object AutoSites {
     const val ACTION_HOME_AT = "com.luisell.bestkeyboard.AUTO_HOME_AT"
     const val ACTION_EXIT_CHECK = "com.luisell.bestkeyboard.AUTO_EXIT_CHECK"
     const val ACTION_HOME_CHECK = "com.luisell.bestkeyboard.AUTO_HOME_CHECK"
+    /** 🏠 Pasó un rato desde que saliste de la casa y no llegaste al parqueo: el día empezó al salir de la casa. */
+    const val ACTION_LEFT_HOME_CHECK = "com.luisell.bestkeyboard.AUTO_LEFT_HOME_CHECK"
     const val EXTRA_TIME = "time"
     const val EXTRA_SITE = "site"
     private const val NEW_ID = "new:"
@@ -275,8 +277,23 @@ object AutoSites {
     /** 🛻 Llegaste al parqueo: empieza tu día a la hora en que llegaste. */
     private fun startAtParking(ctx: Context, site: String, at: Long) {
         val p = Prefs.get(ctx)
-        if (WorkDay.day(p).isNotEmpty()) return
+        clearHomeLeft(ctx) // 🛻 llegaste al parqueo: cuenta desde aquí, no desde la casa
+        val day0 = WorkDay.day(p)
         val first = WorkDay.enabledKinds().first()
+        if (day0.isNotEmpty()) {
+            // 🏠 El día ya se había anotado al salir de la casa (y todavía no has hecho nada más):
+            // como sí llegaste al parqueo, el inicio pasa a la hora en que llegaste aquí.
+            val only = day0.singleOrNull() ?: return
+            if (only.kind != first || at <= only.time || at - only.time > 3 * 3600_000L) return
+            WorkDay.moveTo(p, only.time, at)
+            p.edit().putString(Prefs.PARKING_DAY, dayKey()).remove("park_return").apply()
+            WorkdayCenter.refresh(ctx)
+            notify(ctx, L.t("Empezó tu día", "Your day started"),
+                L.t("Llegaste a $site a las ${WorkStore.time(at)}: el inicio ahora es a esta hora (antes decía ${WorkStore.time(only.time)}, cuando saliste de tu casa).",
+                    "You got to $site at ${WorkStore.time(at)}: the start is now this time (it said ${WorkStore.time(only.time)}, when you left home)."),
+                listOf(L.t("Cambiar hora", "Change time") to fixIntent(ctx, at)), NOTIF_ID)
+            return
+        }
         val t = WorkDay.addAt(p, first, "", at)
         p.edit().putString(Prefs.PARKING_DAY, dayKey()).remove("park_return").apply()
         WorkdayCenter.refresh(ctx)
@@ -335,6 +352,15 @@ object AutoSites {
                 // 📶 Señal mala: solo cuenta la salida si te subiste al vehículo o el GPS fino te ve claramente lejos
                 if (site != null && SiteLearn.weak(p, sn)) { weakExit(ctx, p, site, o.optLong("t"), rcv); return }
                 left(ctx, sn, o.optLong("t"))
+                return
+            }
+            ACTION_LEFT_HOME_CHECK -> {
+                // Pasó el rato y no llegaste al parqueo: si te moviste en carro (o vas lejos), el día empezó al salir de la casa
+                val t0 = homeLeftToday(p)
+                if (t0 > 0 && WorkDay.day(p).isEmpty()) {
+                    val moved = p.getLong("veh_in", 0L) > t0 - 5 * 60_000L || awayFromHome(ctx, p, t0)
+                    if (moved) startAtHomeLeft(ctx, L.t("te fuiste en carro", "you left by car"))
+                }
                 return
             }
             ACTION_HOME_CHECK -> {
@@ -450,7 +476,7 @@ object AutoSites {
             val id = gid
             if (id == HOME_ID) {
                 when (tr) {
-                    Geofence.GEOFENCE_TRANSITION_ENTER -> saveEnter(p, HOME_ID, at)
+                    Geofence.GEOFENCE_TRANSITION_ENTER -> { saveEnter(p, HOME_ID, at); if (WorkDay.day(p).isEmpty()) clearHomeLeft(ctx) }
                     Geofence.GEOFENCE_TRANSITION_DWELL -> {
                         HomeWifi.learn(ctx) // 📶 el Wi-Fi de tu casa
                         val ent = takeEnter(p, HOME_ID) ?: (at - 2 * 60_000L)
@@ -514,6 +540,9 @@ object AutoSites {
             notify(ctx, L.t("📍 Llegaste a $site", "📍 You arrived at $site"),
                 L.t("Lo anoté solo: llegaste a las ${WorkStore.time(t)}.", "Logged automatically: you arrived at ${WorkStore.time(t)}."),
                 listOf(L.t("Deshacer", "Undo") to undoIntent(ctx, t), L.t("🕐 Cambiar hora", "🕐 Change time") to fixIntent(ctx, t)), NOTIF_ID)
+        } else if (startAtHomeLeft(ctx, L.t("llegaste a $site", "you got to $site"))) {
+            // 🏠 Empezó al salir de la casa: ahora sí se anota la llegada a este sitio
+            arrived(ctx, site, enterAt)
         } else {
             // No has empezado tu jornada hoy: pregunta (puede que no estés trabajando)
             Todos.arrivedAt(ctx, site) // 📍 igual te recuerda lo de este sitio
@@ -541,17 +570,72 @@ object AutoSites {
      * 🏠 Saliste de tu casa sin haber empezado el día: te pregunta si te recogieron (puede ser que solo salgas a otra cosa).
      * Si dices que sí, el día empieza a la hora en que saliste.
      */
-    private fun leftHome(ctx: Context, at: Long) {
+    private fun leftHome(ctx: Context, at0: Long) {
         val p = Prefs.get(ctx)
         if (WorkDay.day(p).isNotEmpty()) return
+        if (!WorkDay.isWorkDay(p)) return
+        // 🏠 Se guarda la hora en que saliste (la más temprana si el GPS avisó dos veces)
+        val prev = p.getLong("home_left", 0L)
+        val at = if (prev > 0 && prev in (at0 - 20 * 60_000L)..at0) prev else at0
+        p.edit().putLong("home_left", at).apply()
+        // Si no llegas al parqueo en un rato, el día empezó cuando saliste de la casa
+        val hasPark = SiteStore.all(p).any { it.isStart && !(it.lat == 0.0 && it.lon == 0.0) }
+        val am = ctx.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager
+        try { am?.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + (if (hasPark) 60 else 25) * 60_000L, leftHomeCheckIntent(ctx)) } catch (_: Exception) { }
         val first = WorkDay.enabledKinds().first()
         val yes = PendingIntent.getBroadcast(ctx, 5123, Intent(ctx, AutoSitesReceiver::class.java).setAction(ACTION_MARK)
             .putExtra(EXTRA_TIME, at).putExtra(EXTRA_SITE, "").putExtra(WorkdayCenter.EXTRA_KIND, first),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        notify(ctx, L.t("🛻 ¿Empezó tu día?", "🛻 Did your day start?"),
-            L.t("Saliste de tu casa a las ${WorkStore.time(at)}. Si ya vas en la camioneta, toca «Sí, empezó».",
-                "You left home at ${WorkStore.time(at)}. If you're already in the truck, tap «Yes, it started»."),
+        notify(ctx, L.t("Saliste de tu casa", "You left home"),
+            L.t("A las ${WorkStore.time(at)}. Si vas al parqueo, el día empieza cuando llegues allá; si te recogieron, empieza a esta hora (se anota solo en un rato, o toca «Sí, empezó»).",
+                "At ${WorkStore.time(at)}. If you're going to the parking lot, the day starts when you get there; if you were picked up, it starts at this time (logged by itself soon, or tap «Yes, it started»)."),
             listOf(L.t("Sí, empezó a las ", "Yes, it started at ") + WorkStore.time(at) to yes), NOTIF_ID)
+    }
+
+    private fun leftHomeCheckIntent(ctx: Context): PendingIntent =
+        PendingIntent.getBroadcast(ctx, 5126, Intent(ctx, AutoSitesReceiver::class.java).setAction(ACTION_LEFT_HOME_CHECK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+    /** La hora en que saliste de la casa hoy (si todavía no empezaba el día), o 0. */
+    private fun homeLeftToday(p: android.content.SharedPreferences): Long {
+        val t = p.getLong("home_left", 0L)
+        return if (t > 0 && WorkStore.sameDay(t, System.currentTimeMillis()) && System.currentTimeMillis() - t < 5 * 3600_000L) t else 0L
+    }
+
+    /** ¿Después de salir de la casa te fuiste lejos (más de 1 km)? Según los puntos del GPS de hoy. */
+    private fun awayFromHome(ctx: Context, p: android.content.SharedPreferences, since: Long): Boolean {
+        val hs = SiteStore.homeSite(p) ?: return false
+        val far = maxOf(1000f, Geo.fenceRadius(p, hs) * 3)
+        val out = FloatArray(1)
+        return try {
+            Trail.day(ctx, System.currentTimeMillis()).filter { it[3] > since }.any {
+                android.location.Location.distanceBetween(hs.lat, hs.lon, it[0], it[1], out); out[0] > far
+            }
+        } catch (_: Exception) { false }
+    }
+
+    private fun clearHomeLeft(ctx: Context) {
+        Prefs.get(ctx).edit().remove("home_left").apply()
+        try { (ctx.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager)?.cancel(leftHomeCheckIntent(ctx)) } catch (_: Exception) { }
+    }
+
+    /**
+     * 🏠 No llegaste al parqueo (te recogieron o te fuiste directo): el día empieza a la hora en que saliste de la casa.
+     * [why] dice por qué se supo (llegaste a un sitio, o te moviste en carro).
+     */
+    private fun startAtHomeLeft(ctx: Context, why: String): Boolean {
+        val p = Prefs.get(ctx)
+        val t0 = homeLeftToday(p)
+        if (t0 <= 0L || WorkDay.day(p).isNotEmpty()) return false
+        clearHomeLeft(ctx)
+        val first = WorkDay.enabledKinds().first()
+        val t = WorkDay.addAt(p, first, "", t0)
+        WorkdayCenter.refresh(ctx)
+        notify(ctx, L.t("Empezó tu día", "Your day started"),
+            L.t("No pasaste por el parqueo ($why): el día empezó cuando saliste de tu casa, a las ${WorkStore.time(t)}.",
+                "You didn't go by the parking lot ($why): the day started when you left home, at ${WorkStore.time(t)}."),
+            listOf(L.t("Deshacer", "Undo") to undoIntent(ctx, t), L.t("Cambiar hora", "Change time") to fixIntent(ctx, t)), NOTIF_ID)
+        return true
     }
 
     /** 🛻 Volviste al parqueo y dejaste la camioneta: termina tu día (a la hora en que llegaste). */
@@ -607,17 +691,17 @@ object AutoSites {
         if (!WorkDay.isRunning(day)) return
         val last = WorkDay.lastMain(day) ?: return
         if (at <= last.time) return
-        if (p.getString(Prefs.PARKING_DAY, "") == dayKey()) {
-            // Hoy recogiste la camioneta en el parqueo: normalmente terminas allá. Solo pregunta.
-            val fin = WorkDay.finalKind()
-            val yes = PendingIntent.getBroadcast(ctx, 5125, Intent(ctx, AutoSitesReceiver::class.java).setAction(ACTION_HOME_AT)
-                .putExtra(EXTRA_TIME, at).putExtra(WorkdayCenter.EXTRA_KIND, fin), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            notify(ctx, L.t("🏠 ¿Terminó tu día?", "🏠 Did your day end?"),
-                L.t("Estás en casa desde las ${WorkStore.time(at)}. Hoy recogiste la camioneta en el parqueo: si ya terminaste aquí, toca «Sí».",
-                    "You've been home since ${WorkStore.time(at)}. Today you picked up the truck at the parking lot: if you're done here, tap «Yes»."),
-                listOf(L.t("Sí, terminó a las ", "Yes, it ended at ") + WorkStore.time(at) to yes), 4722)
+        if (p.getString(Prefs.PARKING_DAY, "") == dayKey() && returned(p)) {
+            // 🛻 Volviste al parqueo y luego llegaste a casa: el día termina cuando te fuiste del parqueo
+            val park = SiteStore.all(p).firstOrNull { it.isStart }
+            val ret = p.getLong("park_return", 0L)
+            val leftPark = if (park != null) exitTime(ctx, p, park.name, ret, at).first else at
+            cancelPendingExit(ctx, park?.name ?: "")
+            p.edit().remove(Prefs.AUTO_EXIT_PENDING).apply()
+            endLeavingParking(ctx, park?.name ?: L.t("el parqueo", "the parking lot"), minOf(leftPark, at))
             return
         }
+        // 🏠 No volviste al parqueo (te dejaron en casa): el día termina a la hora en que llegaste a casa
         val t = WorkDay.addAt(p, WorkDay.HOME, "", at)
         WorkdayCenter.refresh(ctx)
         (ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(4722)

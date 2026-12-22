@@ -247,6 +247,71 @@ abstract class UiActivity : Activity() {
             setPadding(dp(16), dp(12), dp(16), dp(12))
             background = GradientDrawable().apply { cornerRadius = dpf(16f); setColor(CARD2); setStroke(dp(1), CYAN) }
         }
+        var dlgRef: android.app.Dialog? = null
+        // 📍 Guardar donde estoy ahora: busca el lugar con el GPS y lo anota con la hora de este momento
+        if (isToday) {
+            val here = TextView(this).apply {
+                text = tr("Guardar donde estoy ahora", "Save where I am now")
+                textSize = 16f; setTextColor(0xFFFFFFFF.toInt()); gravity = Gravity.CENTER
+                setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD))
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+                background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xFF00B4D8.toInt(), 0xFF7B2FF7.toInt())).apply { cornerRadius = dpf(18f) }
+            }
+            var busy = false
+            here.setOnClickListener {
+                if (busy) return@setOnClickListener
+                if (!WorkdayCenter.hasLocation(this)) { toast("Primero dale permiso de ubicación a la app.", "First give the app location permission."); return@setOnClickListener }
+                busy = true
+                here.text = tr("Buscando dónde estás…", "Finding where you are…")
+                val pulse = android.animation.ObjectAnimator.ofFloat(here, "alpha", 1f, 0.55f).apply {
+                    duration = 600; repeatMode = android.animation.ValueAnimator.REVERSE; repeatCount = android.animation.ValueAnimator.INFINITE; start()
+                }
+                val at = System.currentTimeMillis()
+                fun finish(name: String, lat: Double, lon: Double, full: String) {
+                    pulse.cancel(); here.alpha = 1f; busy = false
+                    if (name.isEmpty()) {
+                        here.text = tr("Guardar donde estoy ahora", "Save where I am now")
+                        toast("No pude saber dónde estás. Escribe el nombre del lugar.", "I couldn't tell where you are. Type the place name.")
+                        return
+                    }
+                    val t = WorkDay.addAt(p, kind, name, at)
+                    if (full.isNotEmpty() && kind == WorkDay.ARRIVE) {
+                        SiteStore.setNew(p, SiteStore.NewPlace(t, name, full, lat, lon)); AutoSites.register(this)
+                    }
+                    if (kind == WorkDay.ARRIVE) Todos.arrivedAt(this, name)
+                    WorkdayCenter.refresh(this)
+                    here.text = tr("Guardado", "Saved")
+                    here.animate().scaleX(1.06f).scaleY(1.06f).setDuration(120).withEndAction {
+                        here.animate().scaleX(1f).scaleY(1f).setDuration(140).withEndAction {
+                            try { dlgRef?.dismiss() } catch (_: Exception) { }
+                            Toast.makeText(this, WorkDay.plainLabel(kind) + " · " + name + " · " + WorkStore.time(t), Toast.LENGTH_SHORT).show()
+                            done()
+                        }.start()
+                    }.start()
+                }
+                WorkdayCenter.locate(this) { loc ->
+                    if (loc == null) { finish(if (kind == WorkDay.LEAVE) openSite else "", 0.0, 0.0, ""); return@locate }
+                    // Primero tus sitios guardados; si sales, el sitio donde estabas; si no, la dirección
+                    val s = SiteStore.nearest(p, loc.latitude, loc.longitude)?.name
+                        ?: SiteStore.getNew(p)?.takeIf { WorkStore.sameDay(it.time, now) }?.let { n ->
+                            val out = FloatArray(1); android.location.Location.distanceBetween(loc.latitude, loc.longitude, n.lat, n.lon, out)
+                            if (out[0] < 250f) n.short else null
+                        }
+                        ?: (if (kind == WorkDay.LEAVE && openSite.isNotEmpty()) openSite else null)
+                    if (s != null) { finish(s, loc.latitude, loc.longitude, ""); return@locate }
+                    Thread {
+                        val full = SiteStore.addressOf(this, loc.latitude, loc.longitude)
+                        val short = if (full.isEmpty()) "" else SiteStore.shortAddress(full)
+                        runOnUiThread { finish(short, loc.latitude, loc.longitude, full) }
+                    }.start()
+                }
+            }
+            box.addView(here, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
+            box.addView(TextView(this).apply {
+                text = tr("O escríbelo tú:", "Or type it yourself:"); textSize = 12.5f; setTextColor(SUB); gravity = Gravity.CENTER
+                setPadding(0, 0, 0, dp(10))
+            })
+        }
         box.addView(TextView(this).apply { text = tr("¿Dónde?", "Where?"); textSize = 13f; setTextColor(SUB); setPadding(dp(4), 0, 0, dp(6)) })
         val place = field(tr("Nombre del lugar", "Place name"), if (kind == WorkDay.LEAVE) openSite else "")
         box.addView(place, LinearLayout.LayoutParams(-1, -2))
@@ -279,8 +344,8 @@ abstract class UiActivity : Activity() {
             text = tr("Escríbela como quieras: 2:15pm, 215p o 14:15.", "Type it any way: 2:15pm, 215p or 14:15.")
             textSize = 12f; setTextColor(SUB); setPadding(dp(4), dp(6), 0, 0)
         })
-        val title = tr("Anotar ", "Log ") + WorkDay.label(kind)
-        panelDialog(title, if (kind == WorkDay.ARRIVE) tr("Llegaste a un lugar: pon dónde y a qué hora.", "You arrived somewhere: enter where and when.")
+        val title = tr("Anotar ", "Log ") + WorkDay.plainLabel(kind)
+        dlgRef = panelDialog(title, if (kind == WorkDay.ARRIVE) tr("Llegaste a un lugar: pon dónde y a qué hora.", "You arrived somewhere: enter where and when.")
             else tr("Te fuiste de un lugar: pon de dónde y a qué hora.", "You left a place: enter where from and when."), box, listOf(
             PanelBtn(tr("Cancelar", "Cancel"), 1) { true },
             PanelBtn(tr("Guardar", "Save"), 0) {
@@ -297,7 +362,7 @@ abstract class UiActivity : Activity() {
                         }
                         WorkDay.addAt(p, kind, name, c.timeInMillis)
                         WorkdayCenter.refresh(this)
-                        Toast.makeText(this, WorkDay.label(kind) + " · " + name + " · " + WorkStore.time(c.timeInMillis), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, WorkDay.plainLabel(kind) + " · " + name + " · " + WorkStore.time(c.timeInMillis), Toast.LENGTH_SHORT).show()
                         done()
                         true
                     }
