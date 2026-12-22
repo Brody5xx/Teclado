@@ -1508,6 +1508,9 @@ class MainActivity : UiActivity() {
     /** Novedades de cada versión (la primera es la más nueva). */
     private fun releaseNotes(): List<Pair<String, String>> = listOf(
         "12.18.3" to tr("•  Mientras la IA piensa (Respuestas rápidas, Más formal…) también sale el diamante con la luz dando vueltas.", "•  While the AI is thinking (Quick replies, More formal…) the diamond with its spinning light also shows."),
+        "15.19.1" to tr(
+            "• «Guardar donde estoy ahora»: si el lugar no está guardado, sale el panel para guardarlo con su nombre (o «Solo anotar»).\n• El panel «Guardar sitio» ahora es bonito: pin animado con ondas de luz, nombres para tocar rápido y botones nuevos.",
+            "• «Save where I am now»: if the place isn't saved, the panel to save it with a name shows up (or «Just log»).\n• The «Save site» panel is now pretty: animated pin with light waves, quick names to tap and new buttons."),
         "15.19.0" to tr(
             "• Casa y parqueo: si sales de tu casa y llegas al parqueo, el día empieza a la hora en que llegaste al parqueo. Si no pasas por el parqueo, empieza a la hora en que saliste de tu casa.\n• Al terminar: si vuelves al parqueo, el día termina cuando te vas del parqueo. Si no vuelves, termina cuando llegas a tu casa.\n• Nuevo botón «Guardar donde estoy ahora» al anotar SITE IN o SITE OUT a mano: busca el lugar con el GPS y lo guarda con la hora de ese momento.",
             "• Home and parking lot: if you leave home and get to the parking lot, the day starts when you got to the parking lot. If you don't go by the parking lot, it starts when you left home.\n• At the end: if you go back to the parking lot, the day ends when you leave it. If you don't, it ends when you get home.\n• New «Save where I am now» button when logging SITE IN or SITE OUT by hand: finds the place with GPS and saves it with the current time."),

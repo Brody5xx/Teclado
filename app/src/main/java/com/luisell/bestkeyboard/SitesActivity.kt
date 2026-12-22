@@ -902,36 +902,18 @@ class SitesActivity : UiActivity() {
     }
 
     private fun askName(address: String, lat: Double, lon: Double, fromNew: String = "", kind: String = "site") {
-        val name = field(if (kind == "start") tr("Nombre (ej. Parqueo de la camioneta)", "Name (e.g. Truck parking)")
-            else tr("Nombre (ej. Oficina central, Bodega, Tienda 12)", "Name (e.g. Main office, Warehouse, Store 12)"),
-            if (kind == "start") tr("Parqueo de la camioneta", "Truck parking") else "")
-        val addr = field(tr("Dirección", "Address"), address)
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), 0)
-            addView(name, LinearLayout.LayoutParams(-1, -2))
-            addView(addr, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        }
-        AlertDialog.Builder(this)
-            .setTitle(tr("Guardar sitio", "Save site"))
-            .setView(box)
-            .setPositiveButton(tr("Guardar", "Save")) { _, _ ->
-                val n = name.text.toString().trim()
-                if (n.isEmpty()) { toast("Ponle un nombre.", "Give it a name."); return@setPositiveButton }
-                SiteStore.add(prefs, SiteStore.Site(n, addr.text.toString().trim(), lat, lon, kind = kind))
-                if (kind == "start" && !AutoSites.ready(this))
-                    toast("Prende «Llegada y salida automáticas» para que tu día empiece y termine solo.", "Turn on «Automatic arrival and departure» so your day starts and ends by itself.")
-                if (fromNew.isNotEmpty()) {
-                    // Lo de hoy también cambia: "Llegué a 123 Main St" → "Llegué a Oficina central"
-                    WorkDay.renameSiteToday(prefs, fromNew, n)
-                    SiteStore.setNew(prefs, null)
-                    WorkdayCenter.refresh(this)
-                }
-                refresh()
-                toast("Sitio guardado.", "Site saved.")
+        saveSitePanel(address, lat, lon, kind) { n ->
+            if (kind == "start" && !AutoSites.ready(this))
+                toast("Prende «Llegada y salida automáticas» para que tu día empiece y termine solo.", "Turn on «Automatic arrival and departure» so your day starts and ends by itself.")
+            if (fromNew.isNotEmpty()) {
+                // Lo de hoy también cambia: "Llegué a 123 Main St" → "Llegué a Oficina central"
+                WorkDay.renameSiteToday(prefs, fromNew, n)
+                SiteStore.setNew(prefs, null)
+                WorkdayCenter.refresh(this)
             }
-            .setNegativeButton(tr("Cancelar", "Cancel"), null)
-            .show()
+            refresh()
+            toast("Sitio guardado.", "Site saved.")
+        }
     }
 
     private fun addByAddress() {

@@ -230,6 +230,119 @@ abstract class UiActivity : Activity() {
     protected class PanelBtn(val label: String, val kind: Int, val act: () -> Boolean)
 
     /**
+     * 📍 El panel bonito para guardar un sitio: el pin animado arriba, el nombre y la dirección.
+     * [onSaved] recibe el nombre que le pusiste. [justLog] (opcional) agrega el botón «Solo anotar» (no lo guarda como sitio).
+     */
+    protected fun saveSitePanel(address: String, lat: Double, lon: Double, kind: String = "site",
+                                justLog: (() -> Unit)? = null, onCancel: (() -> Unit)? = null, onSaved: (String) -> Unit): android.app.Dialog {
+        val p = Prefs.get(this)
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(PinPulse(this), LinearLayout.LayoutParams(-1, dp(118)))
+        fun label(t: String) = TextView(this).apply { text = t; textSize = 13f; setTextColor(SUB); setPadding(dp(4), dp(10), 0, dp(6)) }
+        fun field(hintTxt: String, value: String, lines: Int) = android.widget.EditText(this).apply {
+            hint = hintTxt; setText(value); textSize = 16.5f; setTextColor(TEXT); setHintTextColor(SUB)
+            if (lines == 1) isSingleLine = true else { maxLines = lines; minLines = 1 }
+            setPadding(dp(16), dp(13), dp(16), dp(13))
+            background = GradientDrawable().apply { cornerRadius = dpf(16f); setColor(CARD2); setStroke(dp(1), LINE) }
+            setOnFocusChangeListener { v, has -> (v.background as? GradientDrawable)?.setStroke(dp(if (has) 2 else 1), if (has) CYAN else LINE) }
+        }
+        box.addView(label(tr("Nombre", "Name")))
+        val name = field(if (kind == "start") tr("Ej. Parqueo de la camioneta", "E.g. Truck parking") else tr("Ej. Oficina central, Bodega, Tienda 12", "E.g. Main office, Warehouse, Store 12"),
+            if (kind == "start") tr("Parqueo de la camioneta", "Truck parking") else "", 1)
+        box.addView(name, LinearLayout.LayoutParams(-1, -2))
+        box.addView(label(tr("Dirección", "Address")))
+        val addr = field(tr("Dirección", "Address"), address, 3)
+        box.addView(addr, LinearLayout.LayoutParams(-1, -2))
+        // Nombres para tocar rápido (los que más usas)
+        val sugg = listOf(tr("Oficina", "Office"), tr("Bodega", "Warehouse"), tr("Tienda", "Store"), tr("Cliente", "Client"))
+        if (kind != "start") {
+            val hs = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (sg in sugg) row.addView(TextView(this).apply {
+                text = sg; textSize = 13f; setTextColor(TEXT); setPadding(dp(14), dp(7), dp(14), dp(7))
+                background = GradientDrawable().apply { cornerRadius = dpf(16f); setColor(CARD2); setStroke(dp(1), LINE) }
+                setOnClickListener {
+                    val cur = name.text.toString().trim()
+                    val v = if (cur.isEmpty() || sugg.any { cur == it }) sg else cur
+                    name.setText(v); name.setSelection(v.length); name.requestFocus()
+                    animate().scaleX(1.1f).scaleY(1.1f).setDuration(90).withEndAction { animate().scaleX(1f).scaleY(1f).setDuration(120).start() }.start()
+                }
+            }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) })
+            hs.addView(row)
+            box.addView(hs, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        }
+        var saved = false
+        val btns = ArrayList<PanelBtn>()
+        btns.add(PanelBtn(tr("Cancelar", "Cancel"), 1) { true })
+        if (justLog != null) btns.add(PanelBtn(tr("Solo anotar", "Just log"), 1) { saved = true; justLog(); true })
+        btns.add(PanelBtn(tr("Guardar", "Save"), 0) {
+            val n = name.text.toString().trim()
+            if (n.isEmpty()) {
+                toast("Ponle un nombre.", "Give it a name.")
+                name.animate().translationX(dpf(8f)).setDuration(60).withEndAction { name.animate().translationX(-dpf(8f)).setDuration(60).withEndAction { name.animate().translationX(0f).setDuration(60).start() }.start() }.start()
+                false
+            } else {
+                SiteStore.add(p, SiteStore.Site(n, addr.text.toString().trim(), lat, lon, kind = kind))
+                try { AutoSites.register(this) } catch (_: Throwable) { }
+                saved = true
+                onSaved(n); true
+            }
+        })
+        val dlg = panelDialog(if (kind == "start") tr("Guardar el parqueo", "Save the parking lot") else tr("Guardar sitio", "Save site"),
+            tr("Ponle un nombre fácil para reconocerlo. La próxima vez la app lo reconoce sola.", "Give it an easy name. Next time the app recognizes it by itself."), box, btns)
+        dlg.setOnDismissListener { if (!saved) onCancel?.invoke() }
+        return dlg
+    }
+
+    /** 📍 El pin que rebota con sus ondas de luz (para el panel de guardar sitio). */
+    private class PinPulse(ctx: Context) : View(ctx) {
+        private val start = android.os.SystemClock.uptimeMillis()
+        private val dd = ctx.resources.displayMetrics.density
+        private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val shade = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x55000000 }
+        private val hole = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF0B1020.toInt() }
+        private val path = android.graphics.Path()
+        private var shader: LinearGradient? = null
+        private var shH = 0f
+        override fun onDraw(c: Canvas) {
+            val t = (android.os.SystemClock.uptimeMillis() - start) / 1000f
+            val cx = width / 2f; val base = height - 18f * dd
+            // Ondas que salen del punto
+            for (i in 0 until 3) {
+                val ph = ((t / 1.8f) + i / 3f) % 1f
+                ring.strokeWidth = 2f * dd
+                ring.color = android.graphics.Color.argb((150 * (1f - ph)).toInt(), 34, 211, 238)
+                c.save(); c.scale(1f, 0.38f, cx, base)
+                c.drawCircle(cx, base, 10f * dd + ph * 56f * dd, ring); c.restore()
+            }
+            // Entrada: cae y rebota; después flota suave
+            val drop = (t / 0.7f).coerceIn(0f, 1f)
+            val bounce = if (drop < 1f) -(1f - drop) * (1f - drop) * 70f * dd * Math.abs(Math.cos(drop * Math.PI * 1.5)).toFloat() else 0f
+            val bob = if (drop >= 1f) (Math.sin((t - 0.7) * 2.6).toFloat() * 4f * dd) - 4f * dd else 0f
+            val tip = base + bounce + bob
+            val r = 20f * dd
+            val top = tip - r * 2.9f
+            val ccy = top + r
+            c.save(); c.scale(1f, 0.3f, cx, base)
+            c.drawCircle(cx, base, r * (0.7f + 0.15f * (1f - (base - tip) / (40f * dd)).coerceIn(0f, 1f)), shade); c.restore()
+            path.reset()
+            path.moveTo(cx, tip)
+            path.cubicTo(cx - r * 0.35f, tip - r * 0.8f, cx - r, ccy + r * 0.75f, cx - r, ccy)
+            path.arcTo(android.graphics.RectF(cx - r, top, cx + r, top + 2 * r), 180f, 180f, false)
+            path.cubicTo(cx + r, ccy + r * 0.75f, cx + r * 0.35f, tip - r * 0.8f, cx, tip)
+            path.close()
+            if (shader == null || shH != top) {
+                shader = LinearGradient(cx - r, top, cx + r, tip, intArrayOf(0xFF22D3EE.toInt(), 0xFF8B5CF6.toInt()), null, Shader.TileMode.CLAMP); shH = top
+            }
+            fill.shader = shader
+            c.drawPath(path, fill)
+            c.drawCircle(cx, ccy, r * 0.4f, hole)
+            postInvalidateOnAnimation()
+        }
+    }
+
+    /**
      * 📍 Anotar a mano una llegada (SITE IN) o salida (SITE OUT) en [day], con el lugar y la hora.
      * El lugar: toca uno de tus sitios, el lugar nuevo de hoy, o escríbelo. La hora: «ahora» o escríbela (2:15pm).
      */
@@ -302,7 +415,14 @@ abstract class UiActivity : Activity() {
                     Thread {
                         val full = SiteStore.addressOf(this, loc.latitude, loc.longitude)
                         val short = if (full.isEmpty()) "" else SiteStore.shortAddress(full)
-                        runOnUiThread { finish(short, loc.latitude, loc.longitude, full) }
+                        runOnUiThread {
+                            // 📍 Un lugar que no tienes guardado: sale el panel para guardarlo con su nombre
+                            pulse.cancel(); here.alpha = 1f
+                            here.text = tr("Guardar donde estoy ahora", "Save where I am now")
+                            saveSitePanel(full, loc.latitude, loc.longitude,
+                                justLog = { finish(short, loc.latitude, loc.longitude, full) },
+                                onCancel = { busy = false }) { n -> finish(n, loc.latitude, loc.longitude, "") }
+                        }
                     }.start()
                 }
             }
