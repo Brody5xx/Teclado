@@ -25,4 +25,4 @@ Se genera con `tools/make_emoji.py`.
 
 ## Datos de palabras
 
-Las frases de ejemplo para las sugerencias incluyen oraciones de [Tatoeba](https://tatoeba.org) (licencia CC-BY 2.0 Francia) y de los treebanks UD Spanish-AnCora y UD Spanish-GSD de [Universal Dependencies](https://universaldependencies.org) (licencias CC-BY).
+Las frases de ejemplo para las sugerencias incluyen oraciones de [Tatoeba](https://tatoeba.org) (licencia CC-BY 2.0 Francia) y de los treebanks UD Spanish-AnCora y UD Spanish-GSD de [Universal Dependencies](https://universaldependencies.org) (AnCora: CC BY 4.0; GSD: CC BY-SA 4.0).
