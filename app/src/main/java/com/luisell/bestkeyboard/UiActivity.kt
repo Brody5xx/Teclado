@@ -229,6 +229,76 @@ abstract class UiActivity : Activity() {
 
     protected class PanelBtn(val label: String, val kind: Int, val act: () -> Boolean)
 
+    // ---- Los nombres para tocar rápido: cada uno con su «x» para quitarlo de la lista
+    private val CHIP_HIDDEN = "chip_hidden"
+    protected fun chipHidden(p: SharedPreferences): Set<String> = p.getStringSet(CHIP_HIDDEN, emptySet()) ?: emptySet()
+    protected fun chipUnhide(p: SharedPreferences, name: String) {
+        val cur = chipHidden(p); if (name !in cur) return
+        p.edit().putStringSet(CHIP_HIDDEN, cur - name).apply()
+    }
+
+    /**
+     * Una fila de nombres para tocar. Tocar el nombre lo usa; tocar la «x» lo quita (con su animación).
+     * Si es uno de tus sitios guardados, te pregunta si solo lo quitas de la lista o borras el sitio.
+     */
+    protected fun chipRow(names: List<String>, onPick: (String) -> Unit, onGone: ((String) -> Unit)? = null): View {
+        val p = Prefs.get(this)
+        val hs = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        fun vanish(chip: View, n: String) {
+            chip.animate().alpha(0f).scaleX(0.6f).scaleY(0.6f).setDuration(170).withEndAction {
+                val w0 = chip.width
+                val va = android.animation.ValueAnimator.ofInt(w0, 0).setDuration(160)
+                va.addUpdateListener { a -> chip.layoutParams = (chip.layoutParams as LinearLayout.LayoutParams).apply { width = a.animatedValue as Int; rightMargin = (dp(8) * a.animatedFraction.let { 1f - it }).toInt() }; chip.requestLayout() }
+                va.addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(a: android.animation.Animator) {
+                        row.removeView(chip); onGone?.invoke(n)
+                        if (row.childCount == 0) hs.animate().alpha(0f).setDuration(150).withEndAction { hs.visibility = View.GONE }.start()
+                    }
+                })
+                va.start()
+            }.start()
+        }
+        for (n in names) {
+            val chip = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(4), dp(5), dp(4))
+                background = GradientDrawable().apply { cornerRadius = dpf(18f); setColor(CARD2); setStroke(dp(1), LINE) }
+            }
+            val tv = TextView(this).apply { text = n; textSize = 13.5f; setTextColor(TEXT); maxLines = 1; setPadding(0, dp(4), dp(8), dp(4)) }
+            val x = TextView(this).apply {
+                text = "\u00D7"; textSize = 15f; setTextColor(SUB); gravity = Gravity.CENTER
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x22FFFFFF) }
+                contentDescription = tr("Quitar", "Remove")
+            }
+            chip.addView(tv); chip.addView(x, LinearLayout.LayoutParams(dp(26), dp(26)))
+            chip.setOnClickListener {
+                onPick(n)
+                chip.animate().scaleX(1.08f).scaleY(1.08f).setDuration(90).withEndAction { chip.animate().scaleX(1f).scaleY(1f).setDuration(120).start() }.start()
+            }
+            x.setOnClickListener {
+                x.animate().rotation(90f).setDuration(160).start()
+                val saved = SiteStore.find(p, n)
+                if (saved == null) {
+                    p.edit().putStringSet(CHIP_HIDDEN, chipHidden(p) + n).apply()
+                    vanish(chip, n)
+                } else panelDialog(tr("¿Quitar «$n»?", "Remove «$n»?"),
+                    tr("Es uno de tus sitios guardados. Puedes quitarlo solo de esta lista, o borrar el sitio (la app ya no lo reconocerá).",
+                        "It's one of your saved sites. You can remove it from this list only, or delete the site (the app won't recognize it anymore)."),
+                    View(this), listOf(
+                        PanelBtn(tr("Cancelar", "Cancel"), 1) { x.animate().rotation(0f).setDuration(160).start(); true },
+                        PanelBtn(tr("Solo de la lista", "List only"), 1) { p.edit().putStringSet(CHIP_HIDDEN, chipHidden(p) + n).apply(); vanish(chip, n); true },
+                        PanelBtn(tr("Borrar sitio", "Delete site"), 2) {
+                            SiteStore.remove(p, n); try { AutoSites.register(this) } catch (_: Throwable) { }
+                            vanish(chip, n); true
+                        }))
+            }
+            row.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) })
+        }
+        hs.addView(row)
+        return hs
+    }
+
     /**
      * 📍 El panel bonito para guardar un sitio: el pin animado arriba, el nombre y la dirección.
      * [onSaved] recibe el nombre que le pusiste. [justLog] (opcional) agrega el botón «Solo anotar» (no lo guarda como sitio).
@@ -256,20 +326,12 @@ abstract class UiActivity : Activity() {
         // Nombres para tocar rápido (los que más usas)
         val sugg = listOf(tr("Oficina", "Office"), tr("Bodega", "Warehouse"), tr("Tienda", "Store"), tr("Cliente", "Client"))
         if (kind != "start") {
-            val hs = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            for (sg in sugg) row.addView(TextView(this).apply {
-                text = sg; textSize = 13f; setTextColor(TEXT); setPadding(dp(14), dp(7), dp(14), dp(7))
-                background = GradientDrawable().apply { cornerRadius = dpf(16f); setColor(CARD2); setStroke(dp(1), LINE) }
-                setOnClickListener {
-                    val cur = name.text.toString().trim()
-                    val v = if (cur.isEmpty() || sugg.any { cur == it }) sg else cur
-                    name.setText(v); name.setSelection(v.length); name.requestFocus()
-                    animate().scaleX(1.1f).scaleY(1.1f).setDuration(90).withEndAction { animate().scaleX(1f).scaleY(1f).setDuration(120).start() }.start()
-                }
-            }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) })
-            hs.addView(row)
-            box.addView(hs, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+            val shown = sugg.filter { it !in chipHidden(p) }
+            if (shown.isNotEmpty()) box.addView(chipRow(shown, { sg ->
+                val cur = name.text.toString().trim()
+                val v = if (cur.isEmpty() || sugg.any { cur == it }) sg else cur
+                name.setText(v); name.setSelection(v.length); name.requestFocus()
+            }), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         }
         var saved = false
         val btns = ArrayList<PanelBtn>()
@@ -283,6 +345,7 @@ abstract class UiActivity : Activity() {
                 false
             } else {
                 SiteStore.add(p, SiteStore.Site(n, addr.text.toString().trim(), lat, lon, kind = kind))
+                chipUnhide(p, n) // si lo habías quitado de la lista, vuelve a salir
                 try { AutoSites.register(this) } catch (_: Throwable) { }
                 saved = true
                 onSaved(n); true
@@ -441,21 +504,11 @@ abstract class UiActivity : Activity() {
         SiteStore.getNew(p)?.takeIf { WorkStore.sameDay(it.time, day) }?.short?.let { if (it.isNotEmpty()) names.add(it) }
         evs.filter { it.site.isNotEmpty() }.forEach { names.add(it.site) }
         SiteStore.all(p).filter { !it.isStart }.forEach { names.add(it.name) }
-        if (names.isNotEmpty()) {
-            val hs = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            for (n in names.take(14)) row.addView(TextView(this).apply {
-                text = n; textSize = 13.5f; setTextColor(TEXT); maxLines = 1
-                setPadding(dp(14), dp(8), dp(14), dp(8))
-                background = GradientDrawable().apply { cornerRadius = dpf(16f); setColor(CARD2); setStroke(dp(1), LINE) }
-                setOnClickListener {
-                    place.setText(n); place.setSelection(n.length)
-                    animate().scaleX(1.08f).scaleY(1.08f).setDuration(90).withEndAction { animate().scaleX(1f).scaleY(1f).setDuration(120).start() }.start()
-                }
-            }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) })
-            hs.addView(row)
-            box.addView(hs, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        }
+        // Los que quitaste con la «x» ya no salen (menos el sitio donde estás ahora, para la salida)
+        val hidden = chipHidden(p)
+        val shown = names.filter { it !in hidden || (kind == WorkDay.LEAVE && it == openSite) }.take(14)
+        if (shown.isNotEmpty()) box.addView(chipRow(shown, { n -> place.setText(n); place.setSelection(n.length) }),
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         box.addView(TextView(this).apply { text = tr("¿A qué hora?", "What time?"); textSize = 13f; setTextColor(SUB); setPadding(dp(4), dp(14), 0, dp(6)) })
         val time = field(tr("Ej. 2:15pm", "E.g. 2:15pm"), if (isToday) WorkStore.time(now).lowercase().replace(" ", "") else "")
         time.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
