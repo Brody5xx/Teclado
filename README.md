@@ -22,3 +22,7 @@ Diccionarios de frecuencia: [FrequencyWords](https://github.com/hermitdave/Frequ
 (subtítulos de OpenSubtitles 2018), licencia CC-BY-SA 4.0. Se generan con `tools/make_dicts.py`.
 Lista de emojis: [emoji-data](https://github.com/iamcal/emoji-data) de Cal Henderson, licencia MIT.
 Se genera con `tools/make_emoji.py`.
+
+## Datos de palabras
+
+Las frases de ejemplo para las sugerencias incluyen oraciones de [Tatoeba](https://tatoeba.org) (licencia CC-BY 2.0 Francia) y de los treebanks UD Spanish-AnCora y UD Spanish-GSD de [Universal Dependencies](https://universaldependencies.org) (licencias CC-BY).
