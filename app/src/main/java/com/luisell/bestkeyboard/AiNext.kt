@@ -27,7 +27,9 @@ object AiNext {
         io.execute {
             if (seq.get() != my) return@execute // ya escribiste otra cosa
             val language = if (lang == "en") "English" else if (lang == "es") "Spanish" else "the same language as the text"
-            val prompt = "Continue the following text with the most likely next 2 to 6 words, in $language, matching the writer's style. " +
+            val prompt = "You are the word prediction of a phone keyboard. Read the whole text to understand what the writer is talking about, " +
+                "then continue it from the very end with the most likely next 2 to 6 words, in $language, matching the writer's style. " +
+                "The continuation must make sense with the topic and be grammatically correct. " +
                 "Reply with ONLY those words: no quotes, no explanation, do not repeat the text.\nText: " + ctx
             val out = try { get(prompt) } catch (_: Exception) { null }
             val clean = out?.let { clean(it, ctx) }

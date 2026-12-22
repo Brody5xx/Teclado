@@ -187,6 +187,13 @@ class WordEngine(private val dicts: List<Dictionary>, val user: UserData) {
         return b
     }
 
+    /**
+     * 🧠 Las palabras del texto que estás escribiendo ahora (el tema): salen primero, porque es de lo que hablas.
+     * El teclado lo pone antes de pedir sugerencias.
+     */
+    @Volatile var topic: Set<String> = emptySet()
+    private fun topicBonus(key: String): Float = if (key.length >= 4 && key in topic) 1.9f else 0f
+
     private fun bigramBonus(prevLower: String?, lower: String): Float {
         if (prevLower == null) return 0f
         val c = user.bigramCount(prevLower, lower)
@@ -247,7 +254,7 @@ class WordEngine(private val dicts: List<Dictionary>, val user: UserData) {
                 if (big && d.logFreq[i] < cut && user.words.isNotEmpty() && user.count(w.lowercase()) == 0) continue
                 if (big && d.logFreq[i] < cut && user.words.isEmpty()) continue
                 val key = if (w[0].isUpperCase()) w.lowercase() else w
-                var s = d.logFreq[i] + lb + userBonus(key, lang) + ctxBonus(prevLower, prev2Lower, key, lang)
+                var s = d.logFreq[i] + lb + userBonus(key, lang) + ctxBonus(prevLower, prev2Lower, key, lang) + topicBonus(key)
                 val extra = d.folds[i].length - tf.length
                 s += if (extra == 0) 0.6f else -0.08f * extra
                 if (key.startsWith(tl)) s += 0.4f
@@ -441,9 +448,14 @@ class WordEngine(private val dicts: List<Dictionary>, val user: UserData) {
         user.bigrams[p]?.forEach { (k, c) -> add(k, 2.5f + 3.4f * ln(1f + c) + (if (okLang(k)) 0f else -5f)) }
         if (p2 != null) user.trigrams["$p2 $p"]?.forEach { (k, c) -> add(k, 3.5f + 3.0f * ln(1f + c) + (if (okLang(k)) 0f else -5f)) }
         base?.let { bs ->
-            bs.next("b", lang, p) { k, c -> add(k, 1.1f * ln(1f + c)) }
-            if (p2 != null) bs.next("t", lang, "$p2 $p") { k, c -> add(k, 0.8f + 1.5f * ln(1f + c)) }
+            // Con las 2 palabras de antes se entiende mejor la frase: si hay tríos, mandan ellos
+            var tri = 0
+            if (p2 != null) bs.next("t", lang, "$p2 $p") { k, c -> tri += c; add(k, 1.6f + 1.7f * ln(1f + c)) }
+            val bw = if (tri >= 4) 0.7f else 1.1f
+            bs.next("b", lang, p) { k, c -> add(k, bw * ln(1f + c)) }
         }
+        // 🧠 Lo que ya escribiste en este texto (el tema) pesa más
+        if (topic.isNotEmpty()) for (k in score.keys.toList()) { val tb = topicBonus(k); if (tb > 0f) score[k] = score[k]!! + tb }
         return score.entries.sortedByDescending { it.value }.take(max).map { e ->
             val k = e.key
             if (lang == "en" && (k == "i" || k.startsWith("i'"))) "I" + k.drop(1) else displayFor(k, lang)

@@ -19,8 +19,10 @@ object CloudText {
     private val io = Executors.newCachedThreadPool()
     private val main = Handler(Looper.getMainLooper())
 
-    /** Resultado de la gramática: texto corregido y las partes que cambiaron (en el texto nuevo). */
-    class Fixed(val text: String, val changes: List<IntRange>, val count: Int)
+    /** Resultado de la gramática: tu texto y cada arreglo por separado (para aceptarlos uno por uno). */
+    class Fixed(val original: String, val edits: List<GrammarDiff.Edit>) {
+        val count get() = edits.size
+    }
 
     private fun post(url: String, body: String, contentType: String, headers: Map<String, String> = emptyMap(), readMs: Int = 15000): String {
         val c = URL(url).openConnection() as HttpURLConnection
@@ -51,15 +53,17 @@ object CloudText {
     /** Revisa la gramática y ortografía de [text] (español o inglés, lo detecta solo). */
     fun grammar(text: String, lang: String, done: (Fixed?, String?) -> Unit) {
         io.execute {
+            // 1) 🌸 La IA lee TODO tu texto (entiende de qué hablas) y corrige solo lo que está mal
+            val ai = try { grammarAi(text, lang) } catch (_: Exception) { null }
+            if (ai != null) { main.post { done(ai, null); try { onSuccess?.invoke() } catch (_: Throwable) { } }; return@execute }
+            // 2) Si la IA no contesta: LanguageTool (en tu idioma, sin adivinar)
             try {
-                val body = "text=" + URLEncoder.encode(text, "UTF-8") +
-                    "&language=auto&preferredLanguages=" + (if (lang == "en") "en,es" else "es,en") +
-                    "&motherTongue=es"
+                val language = if (lang == "en") "en-US" else if (lang == "es") "es" else "auto"
+                val body = "text=" + URLEncoder.encode(text, "UTF-8") + "&language=" + language +
+                    (if (language == "auto") "&preferredLanguages=es,en" else "") + "&motherTongue=es"
                 val json = JSONObject(post("https://api.languagetool.org/v2/check", body, "application/x-www-form-urlencoded"))
                 val matches = json.optJSONArray("matches") ?: JSONArray()
-                // Se aplican de atrás hacia adelante, sin que se pisen
-                class M(val off: Int, val len: Int, val rep: String)
-                val list = ArrayList<M>()
+                val list = ArrayList<GrammarDiff.Edit>()
                 for (i in 0 until matches.length()) {
                     val m = matches.getJSONObject(i)
                     val reps = m.optJSONArray("replacements") ?: continue
@@ -68,24 +72,13 @@ object CloudText {
                     val off = m.optInt("offset", -1)
                     val len = m.optInt("length", 0)
                     if (off < 0 || off + len > text.length) continue
-                    list.add(M(off, len, rep))
+                    list.add(GrammarDiff.Edit(off, off + len, rep, text.substring(off, off + len)))
                 }
-                list.sortBy { it.off }
-                val keep = ArrayList<M>()
+                list.sortBy { it.start }
+                val keep = ArrayList<GrammarDiff.Edit>()
                 var lastEnd = -1
-                for (m in list) if (m.off >= lastEnd) { keep.add(m); lastEnd = m.off + m.len }
-                val sb = StringBuilder()
-                val changes = ArrayList<IntRange>()
-                var pos = 0
-                for (m in keep) {
-                    sb.append(text, pos, m.off)
-                    val start = sb.length
-                    sb.append(m.rep)
-                    if (m.rep.isNotEmpty()) changes.add(start until sb.length)
-                    pos = m.off + m.len
-                }
-                sb.append(text, pos, text.length)
-                val r = Fixed(sb.toString(), changes, keep.size)
+                for (m in list) if (m.start >= lastEnd && m.rep != m.orig) { keep.add(m); lastEnd = m.end }
+                val r = Fixed(text, keep)
                 main.post { done(r, null); try { onSuccess?.invoke() } catch (_: Throwable) { } }
             } catch (e: HttpError) {
                 val msg = if (e.code == 429) L.t("Demasiadas revisiones seguidas. Espera un minuto.", "Too many checks in a row. Wait a minute.")
@@ -95,6 +88,39 @@ object CloudText {
                 main.post { done(null, noInternet()) }
             }
         }
+    }
+
+    /** La corrección con la IA: devuelve los arreglos, o null si no contestó o cambió demasiado. */
+    private fun grammarAi(text: String, lang: String): Fixed? {
+        if (text.length > 4000) return null
+        val prompt = if (lang == "en")
+            "You are a careful spelling and grammar corrector. First read the WHOLE text to understand what the writer is talking about. " +
+            "Then fix only real mistakes: misspelled or mistyped words (pick the word the writer meant from the context), wrong verb forms, " +
+            "agreement, accents, capitalization at the start of sentences and clearly needed punctuation. " +
+            "Do NOT change words that are already correct, do not change the style or the order, do not add or remove ideas, do not translate. " +
+            "If the text mixes English and Spanish, keep it mixed. Reply with ONLY the full corrected text, no quotes and no explanations.\n\nText:\n" + text
+        else
+            "Eres un corrector cuidadoso de ortografía y gramática. Primero lee TODO el texto para entender de qué está hablando la persona. " +
+            "Después corrige solo los errores reales: palabras mal escritas o con una letra equivocada (elige la palabra que quiso escribir según el contexto), " +
+            "verbos mal conjugados o en la forma equivocada (por ejemplo, después de «es» o «para» va el infinitivo), concordancia, acentos (qué/que, más/mas, él/el…), " +
+            "mayúscula al empezar una oración y la puntuación que de verdad hace falta. " +
+            "NO cambies palabras que ya están bien, no cambies el estilo ni el orden, no agregues ni quites ideas y no traduzcas. " +
+            "Si el texto mezcla español e inglés, déjalo así. Responde SOLO con el texto corregido completo, sin comillas y sin explicaciones.\n\nTexto:\n" + text
+        var out = pollinations(prompt, System.currentTimeMillis() + 25_000L)?.trim() ?: return null
+        out = out.removeSurrounding("\"").removeSurrounding("“", "”").removeSurrounding("«", "»").trim()
+        out = out.replace(Regex("^(Texto corregido|Corrected text|Texto|Text)\\s*:\\s*", RegexOption.IGNORE_CASE), "")
+        if (out.isEmpty()) return null
+        // Que no se haya inventado otro texto
+        val ratio = out.length.toFloat() / text.length.coerceAtLeast(1)
+        if (ratio < 0.7f || ratio > 1.4f) return null
+        // Si no tenías punto al final, no se agrega (es un mensaje, no una carta)
+        val t0 = text.trimEnd()
+        if (!t0.endsWith(".") && out.endsWith(".") && !out.endsWith("...")) out = out.dropLast(1)
+        // Los espacios del final como estaban
+        out = out.trimEnd() + text.substring(t0.length)
+        val edits = GrammarDiff.edits(text, out) ?: return null
+        if (edits.isNotEmpty() && GrammarDiff.changedShare(text, edits) > 0.45f) return null
+        return Fixed(text, edits)
     }
 
     // ---------------------------------------------------------------- Reescribir formal (Gemini)

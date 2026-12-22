@@ -850,6 +850,7 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
             override fun onRewrite() { onKeyFeedback(); startRewrite() }
             override fun onGrammar() { onKeyFeedback(); startGrammar() }
             override fun onRewriteUse(index: Int) { onKeyFeedback(); useRewrite(index) }
+            override fun onGrammarUse(text: String) { onKeyFeedback(); rewrites = listOf(text); useRewrite(0) }
             override fun onSpellLearn() { onKeyFeedback(); spellLearn() }
             override fun onSpellClose() { onKeyFeedback(); stopSpell() }
         }
@@ -2847,6 +2848,9 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
         val after = ic.getTextAfterCursor(24, 0) ?: ""
         fixSpan = null
         trackSentences(longBefore)
+        // 🧠 El tema: las palabras de lo que llevas escrito (así sugiere lo que tiene que ver con lo que hablas)
+        eng.topic = if (incognito || isPassword) emptySet() else
+            Regex("[\\p{L}'’]{4,}").findAll(longBefore.dropLast(TextUtil.currentWord(before).length)).map { it.value.lowercase() }.toHashSet()
         if (after.isNotEmpty() && TextUtil.isWordChar(after[0])) {
             // 🔧 Tocaste en medio de una palabra mal escrita: sus correcciones salen aquí arriba (en tu idioma)
             val head = TextUtil.currentWord(before)
@@ -2905,8 +2909,14 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
             // ✨ IA (si la prendiste): cuando haces una pausa, propone cómo seguir tu frase
             if (mem == null) aiPhrase(longBefore)?.let { ai ->
                 val aic = if (capital) TextUtil.matchCase(ai, "A") else ai
+                // La IA entendió la frase: su primera palabra va en el centro (la más probable)
+                val first = aic.substringBefore(' ').trim()
+                if (first.isNotEmpty() && first.any { it.isLetter() }) {
+                    p.removeAll { it.equals(first, true) }
+                    p.add(0, first)
+                }
                 while (p.size < 2) p.add("")
-                if (p.size >= 3) p[2] = aic else p.add(aic)
+                if (aic.contains(' ')) { if (p.size >= 3) p[2] = aic else p.add(aic) }
             }
             // ❓ La frase es una pregunta: a la izquierda sale «?»
             val q = try { SmartFormat.isQuestion(before) } catch (_: Exception) { false }
@@ -2977,9 +2987,9 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
     private fun aiContext(text: String): String {
         val cut = text.indexOfLast { it == '.' || it == '?' || it == '!' || it == '\n' }
         val cur = text.substring(cut + 1).trim()
-        // Si la frase va empezando, la de antes ayuda a entender (máximo 220 letras en total)
-        val prev = if (cut >= 0 && cur.length < 60) text.substring(0, cut + 1).takeLast(120).trim() else ""
-        return (if (prev.isNotEmpty()) "$prev $cur" else cur).takeLast(220)
+        // Lo que escribiste antes ayuda a entender de qué hablas (máximo 380 letras en total)
+        val prev = if (cut >= 0) text.substring(0, cut + 1).takeLast(maxOf(80, 300 - cur.length)).trim() else ""
+        return (if (prev.isNotEmpty()) "$prev $cur" else cur).takeLast(380)
     }
 
     /** La continuación que ya trajo la IA para lo que llevas (o null); si no hay, la pide tras una pausa. */
@@ -2990,7 +3000,7 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
         if (ctx.split(' ').count { it.isNotBlank() } < 3 || !text.endsWith(" ")) return null
         AiNext.cached(ctx)?.let { return it }
         aiCtx = ctx
-        handler.postDelayed(aiRunnable, 800L)
+        handler.postDelayed(aiRunnable, 550L)
         return null
     }
 
@@ -3949,13 +3959,7 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
             when {
                 fixed == null -> bar.message(err ?: "", showRewrite = true)
                 fixed.count == 0 -> bar.message(L.t("✅ La gramática está bien.", "✅ Grammar looks good."), showRewrite = true)
-                else -> {
-                    rewrites = listOf(fixed.text)
-                    val n = fixed.count
-                    bar.showRewrite(rewrites, 0,
-                        heading = if (n == 1) L.t("1 arreglo de gramática", "1 grammar fix") else L.t("$n arreglos de gramática", "$n grammar fixes"),
-                        changes = fixed.changes)
-                }
+                else -> bar.showGrammar(fixed.original, fixed.edits)
             }
         }
     }

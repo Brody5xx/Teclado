@@ -11,6 +11,7 @@ import android.text.method.LinkMovementMethod
 import android.text.style.BackgroundColorSpan
 import android.text.style.ClickableSpan
 import android.text.style.ForegroundColorSpan
+import android.text.style.StrikethroughSpan
 import android.text.style.UnderlineSpan
 import android.view.Gravity
 import android.view.View
@@ -40,6 +41,8 @@ class SpellBar(context: Context) : LinearLayout(context) {
         fun onGrammar()
         /** Usar la versión formal número [index]. */
         fun onRewriteUse(index: Int)
+        /** ✍️ Usar el texto con los arreglos de gramática que elegiste. */
+        fun onGrammarUse(text: String)
     }
 
     /** Un error dentro del texto que se muestra ([start]..[end] relativos al texto). */
@@ -225,6 +228,81 @@ class SpellBar(context: Context) : LinearLayout(context) {
         }
         chip(L.t("Cancelar", "Cancel"), false) { actions?.onSpellClose() }
         scroll.scrollTo(0, 0)
+    }
+
+    /**
+     * ✍️ Los arreglos de gramática, cada uno por separado: en verde los que se van a usar.
+     * Toca uno para dejarlo como estaba (se pone naranja) o para volver a arreglarlo.
+     */
+    fun showGrammar(original: String, edits: List<GrammarDiff.Edit>, on: BooleanArray = BooleanArray(edits.size) { true }, focus: Int = -1) {
+        val n = edits.size
+        val used = on.count { it }
+        Emo.apply(title, if (n == 1) L.t("1 arreglo de gramática", "1 grammar fix")
+            else L.t("$used de $n arreglos · toca una palabra para quitarla o ponerla", "$used of $n fixes · tap a word to remove or add it"), PanelUi.icon(palette), 15f)
+        actionsScroll.visibility = GONE
+        previewScroll.visibility = VISIBLE
+        // Lo que se ve: lo arreglado en verde; lo que no quieres arreglar, como estaba (naranja)
+        val sb = StringBuilder()
+        class R(val s: Int, val e: Int, val k: Int, val kind: Int) // 0 verde · 1 borrado · 2 sin arreglar · 3 coma/palabra no agregada
+        val rs = ArrayList<R>()
+        var pos = 0
+        for ((k, e) in edits.withIndex()) {
+            if (e.start < pos) continue
+            sb.append(original, pos, e.start)
+            val st = sb.length
+            val kind: Int
+            when {
+                on[k] && e.rep.isNotEmpty() -> { sb.append(e.rep); kind = 0 }
+                on[k] -> { sb.append(e.orig.trim().ifEmpty { e.orig }); kind = 1; if (e.orig.startsWith(" ")) sb.insert(st, " ") }
+                e.orig.isBlank() -> { sb.append(e.rep); kind = 3 }
+                else -> { sb.append(e.orig); kind = 2 }
+            }
+            // El espacio del principio no se pinta
+            var s0 = st; while (s0 < sb.length && sb[s0] == ' ') s0++
+            var e0 = sb.length; while (e0 > s0 && sb[e0 - 1] == ' ') e0--
+            if (e0 > s0) rs.add(R(s0, e0, k, kind))
+            pos = e.end
+        }
+        sb.append(original, pos, original.length)
+        val sp = SpannableString(sb)
+        val green = if (palette.isDark) 0xFF81C995.toInt() else 0xFF2E7D32.toInt()
+        val orange = 0xFFFB8C00.toInt()
+        for (r in rs) {
+            when (r.kind) {
+                0 -> { sp.setSpan(ForegroundColorSpan(green), r.s, r.e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); sp.setSpan(BackgroundColorSpan(0x3334A853), r.s, r.e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+                1 -> { sp.setSpan(ForegroundColorSpan(0xFFE57373.toInt()), r.s, r.e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); sp.setSpan(StrikethroughSpan(), r.s, r.e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+                2 -> { sp.setSpan(ForegroundColorSpan(orange), r.s, r.e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); sp.setSpan(UnderlineSpan(), r.s, r.e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+                else -> { sp.setSpan(ForegroundColorSpan(palette.hint), r.s, r.e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); sp.setSpan(StrikethroughSpan(), r.s, r.e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+            }
+            if (r.k == focus) sp.setSpan(BackgroundColorSpan(if (r.kind == 0) 0x6634A853 else 0x55FB8C00), r.s, r.e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sp.setSpan(object : ClickableSpan() {
+                override fun onClick(widget: View) {
+                    on[r.k] = !on[r.k]
+                    showGrammar(original, edits, on, r.k)
+                    preview.animate().scaleX(1.015f).scaleY(1.015f).setDuration(80).withEndAction { preview.animate().scaleX(1f).scaleY(1f).setDuration(120).start() }.start()
+                }
+                override fun updateDrawState(ds: TextPaint) { ds.isUnderlineText = r.kind == 2 }
+            }, r.s, r.e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        val keepY = previewScroll.scrollY
+        preview.text = sp
+        if (focus >= 0) previewScroll.post { previewScroll.scrollTo(0, keepY) } else previewScroll.scrollTo(0, 0)
+        chips.removeAllViews()
+        // Abajo: qué cambió en la palabra que tocaste
+        val fe = edits.getOrNull(focus)
+        if (fe != null) {
+            val a = fe.orig.trim().ifEmpty { "·" }; val b = fe.rep.trim().ifEmpty { L.t("(quitar)", "(remove)") }
+            chip(if (on[focus]) "$a  ›  $b" else L.t("Se queda: ", "Kept: ") + a, false, hint = true) {}
+        }
+        chip(if (used == n) L.t("Usar este texto", "Use this text") else L.t("Usar ($used de $n)", "Use ($used of $n)"), true) {
+            actions?.onGrammarUse(GrammarDiff.build(original, edits, on).first)
+        }
+        if (n > 1) {
+            if (used < n) chip(L.t("Arreglar todo", "Fix all"), false, accentText = true) { on.fill(true); showGrammar(original, edits, on) }
+            else chip(L.t("Quitar todos", "Remove all"), false) { on.fill(false); showGrammar(original, edits, on) }
+        }
+        chip(L.t("Cancelar", "Cancel"), false) { actions?.onSpellClose() }
+        if (fe == null) scroll.scrollTo(0, 0)
     }
 
     /** Mensaje (por ejemplo "Revisando…" o "Listo, sin errores"). */
