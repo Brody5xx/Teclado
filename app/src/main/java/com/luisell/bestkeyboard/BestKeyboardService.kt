@@ -2219,7 +2219,15 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
             if (translating) stopTranslate()
             if (spellOn) stopSpell(keepSelection = true)
             hCtrl = 0; hAlt = 0; hShift = 0; hFn = false
+        } else {
+            // 🔢 Pasaste a otro cuadro en la misma app (Android dice «reiniciando»): si ese cuadro es de números
+            // sale el teclado de números, y si es de texto vuelven las letras (antes se quedaba el de antes)
+            val wantNum = numeric || phone
+            if (wantNum && page != Page.NUM) { page = Page.NUM; shift = 0; manualShift = false }
+            else if (!wantNum && page == Page.NUM) { page = Page.LETTERS; shift = 0; manualShift = false }
+            else if (info.fieldId != lastFieldId && !wantNum && page != Page.LETTERS && page != Page.IP) { page = Page.LETTERS; shift = 0; manualShift = false }
         }
+        lastFieldId = info.fieldId
         lastWasSpace = false
         autoSpace = false
         lastCorrection = null
@@ -5634,6 +5642,8 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
 
     /** ¿Hay un cuadro de texto conectado al teclado ahora mismo? */
     private var inputActive = false
+    /** El cuadro de texto de antes (para saber si cambiaste de cuadro). */
+    private var lastFieldId = 0
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)

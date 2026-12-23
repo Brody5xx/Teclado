@@ -1508,6 +1508,9 @@ class MainActivity : UiActivity() {
     /** Novedades de cada versión (la primera es la más nueva). */
     private fun releaseNotes(): List<Pair<String, String>> = listOf(
         "12.18.3" to tr("•  Mientras la IA piensa (Respuestas rápidas, Más formal…) también sale el diamante con la luz dando vueltas.", "•  While the AI is thinking (Quick replies, More formal…) the diamond with its spinning light also shows."),
+        "15.20.2" to tr(
+            "• Arreglado: al pasar de un cuadro de texto a uno de números (o al revés) en la misma app, el teclado se quedaba en el de antes. Ahora cambia solo a números o a letras.",
+            "• Fixed: when moving from a text box to a number box (or the other way) in the same app, the keyboard stayed on the previous one. Now it switches to numbers or letters by itself."),
         "15.20.1" to tr(
             "• «Agregar por dirección» ahora usa el panel bonito: pin animado, nombre, dirección y nombres para tocar rápido.\n• Las otras ventanas de Mis Sitios (dirección de tu casa, pago por hora, quitar tu casa, permiso de ubicación) también tienen el diseño nuevo.",
             "• «Add by address» now uses the pretty panel: animated pin, name, address and quick names.\n• The other windows in My Sites (home address, hourly pay, remove home, location permission) also have the new design."),
