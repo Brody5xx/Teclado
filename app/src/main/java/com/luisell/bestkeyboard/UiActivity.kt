@@ -304,7 +304,8 @@ abstract class UiActivity : Activity() {
      * [onSaved] recibe el nombre que le pusiste. [justLog] (opcional) agrega el botón «Solo anotar» (no lo guarda como sitio).
      */
     protected fun saveSitePanel(address: String, lat: Double, lon: Double, kind: String = "site",
-                                justLog: (() -> Unit)? = null, onCancel: (() -> Unit)? = null, onSaved: (String) -> Unit): android.app.Dialog {
+                                justLog: (() -> Unit)? = null, onCancel: (() -> Unit)? = null, byAddress: Boolean = false,
+                                onSaved: (String) -> Unit): android.app.Dialog {
         val p = Prefs.get(this)
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         box.addView(PinPulse(this), LinearLayout.LayoutParams(-1, dp(118)))
@@ -321,7 +322,7 @@ abstract class UiActivity : Activity() {
             if (kind == "start") tr("Parqueo de la camioneta", "Truck parking") else "", 1)
         box.addView(name, LinearLayout.LayoutParams(-1, -2))
         box.addView(label(tr("Dirección", "Address")))
-        val addr = field(tr("Dirección", "Address"), address, 3)
+        val addr = field(if (byAddress) tr("Calle, número y ciudad", "Street, number and city") else tr("Dirección", "Address"), address, 4)
         box.addView(addr, LinearLayout.LayoutParams(-1, -2))
         // Nombres para tocar rápido (los que más usas)
         val sugg = listOf(tr("Oficina", "Office"), tr("Bodega", "Warehouse"), tr("Tienda", "Store"), tr("Cliente", "Client"))
@@ -343,6 +344,29 @@ abstract class UiActivity : Activity() {
                 toast("Ponle un nombre.", "Give it a name.")
                 name.animate().translationX(dpf(8f)).setDuration(60).withEndAction { name.animate().translationX(-dpf(8f)).setDuration(60).withEndAction { name.animate().translationX(0f).setDuration(60).start() }.start() }.start()
                 false
+            } else if (byAddress) {
+                val a = addr.text.toString().trim()
+                if (a.isEmpty()) {
+                    toast("Escribe la dirección.", "Type the address.")
+                    addr.animate().translationX(dpf(8f)).setDuration(60).withEndAction { addr.animate().translationX(-dpf(8f)).setDuration(60).withEndAction { addr.animate().translationX(0f).setDuration(60).start() }.start() }.start()
+                    false
+                } else {
+                    // Busca en el mapa dónde queda esa dirección (para que el GPS lo reconozca)
+                    saved = true
+                    toast("Buscando la dirección en el mapa…", "Finding the address on the map…")
+                    Thread {
+                        val f = try { SiteStore.findAddress(this, a) } catch (_: Exception) { null }
+                        runOnUiThread {
+                            SiteStore.add(p, SiteStore.Site(n, a, f?.latitude ?: 0.0, f?.longitude ?: 0.0, kind = kind))
+                            chipUnhide(p, n)
+                            try { AutoSites.register(this) } catch (_: Throwable) { }
+                            if (f == null) toast("Guardado, pero no encontré la dirección en el mapa. Mejor usa «Guardar donde estoy ahora» cuando estés ahí.",
+                                "Saved, but I couldn't find the address on the map. Better use «Save where I am now» when you're there.")
+                            onSaved(n)
+                        }
+                    }.start()
+                    true
+                }
             } else {
                 SiteStore.add(p, SiteStore.Site(n, addr.text.toString().trim(), lat, lon, kind = kind))
                 chipUnhide(p, n) // si lo habías quitado de la lista, vuelve a salir
@@ -351,8 +375,10 @@ abstract class UiActivity : Activity() {
                 onSaved(n); true
             }
         })
-        val dlg = panelDialog(if (kind == "start") tr("Guardar el parqueo", "Save the parking lot") else tr("Guardar sitio", "Save site"),
-            tr("Ponle un nombre fácil para reconocerlo. La próxima vez la app lo reconoce sola.", "Give it an easy name. Next time the app recognizes it by itself."), box, btns)
+        val dlg = panelDialog(
+            if (byAddress) tr("Agregar sitio", "Add site") else if (kind == "start") tr("Guardar el parqueo", "Save the parking lot") else tr("Guardar sitio", "Save site"),
+            if (byAddress) tr("Ponle un nombre y escribe la dirección. La busco en el mapa para que el GPS lo reconozca.", "Give it a name and type the address. I'll find it on the map so GPS recognizes it.")
+            else tr("Ponle un nombre fácil para reconocerlo. La próxima vez la app lo reconoce sola.", "Give it an easy name. Next time the app recognizes it by itself."), box, btns)
         dlg.setOnDismissListener { if (!saved) onCancel?.invoke() }
         return dlg
     }

@@ -1,6 +1,5 @@
 package com.luisell.bestkeyboard
 
-import android.app.AlertDialog
 import android.graphics.LinearGradient
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -378,21 +377,21 @@ class SitesActivity : UiActivity() {
     /** ✏️ Una ventanita para escribir una dirección; la busca en el mapa y devuelve dónde queda (o null). */
     private fun askAddress(title: String, current: String, onFound: (String, Double?, Double?) -> Unit) {
         val addr = field(tr("Dirección completa (calle, número, ciudad)", "Full address (street, number, city)"), current)
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0); addView(addr, LinearLayout.LayoutParams(-1, -2)) }
-        AlertDialog.Builder(this)
-            .setTitle(title)
-            .setView(box)
-            .setPositiveButton(tr("Guardar", "Save")) { _, _ ->
+        addr.maxLines = 4
+        panelDialog(title, tr("La busco en el mapa para que el GPS la reconozca.", "I'll find it on the map so GPS recognizes it."), addr, listOf(
+            PanelBtn(tr("Cancelar", "Cancel"), 1) { true },
+            PanelBtn(tr("Guardar", "Save"), 0) {
                 val a = addr.text.toString().trim()
-                if (a.isEmpty()) { toast("Escribe la dirección.", "Type the address."); return@setPositiveButton }
-                toast("Buscando la dirección en el mapa…", "Finding the address on the map…")
-                Thread {
-                    val f = SiteStore.findAddress(this, a)
-                    runOnUiThread { onFound(f?.getAddressLine(0)?.takeIf { it.isNotBlank() } ?: a, f?.latitude, f?.longitude) }
-                }.start()
-            }
-            .setNegativeButton(tr("Cancelar", "Cancel"), null)
-            .show()
+                if (a.isEmpty()) { toast("Escribe la dirección.", "Type the address."); false }
+                else {
+                    toast("Buscando la dirección en el mapa…", "Finding the address on the map…")
+                    Thread {
+                        val f = SiteStore.findAddress(this, a)
+                        runOnUiThread { onFound(f?.getAddressLine(0)?.takeIf { it.isNotBlank() } ?: a, f?.latitude, f?.longitude) }
+                    }.start()
+                    true
+                }
+            }))
     }
 
     /** El parqueo de la camioneta (el primero, si guardaste varios). */
@@ -488,11 +487,9 @@ class SitesActivity : UiActivity() {
                 },
                 tr("Usar donde estoy ahora", "Use where I am now") to { saveHomeHere() },
                 tr("Quitar mi casa", "Remove my home") to {
-                    AlertDialog.Builder(this)
-                        .setMessage(tr("¿Quitar tu casa? Ya no se anotará solo «Llegué a casa».", "Remove your home? «Home» won't be logged automatically anymore."))
-                        .setPositiveButton(tr("Quitar", "Remove")) { _, _ -> SiteStore.setHome(prefs, null, null); AutoSites.register(this); paintAuto() }
-                        .setNegativeButton(tr("Cancelar", "Cancel"), null)
-                        .show()
+                    panelDialog(tr("¿Quitar tu casa?", "Remove your home?"), tr("Ya no se anotará solo «Llegué a casa».", "«Home» won't be logged automatically anymore."), View(this), listOf(
+                        PanelBtn(tr("Cancelar", "Cancel"), 1) { true },
+                        PanelBtn(tr("Quitar", "Remove"), 2) { SiteStore.setHome(prefs, null, null); AutoSites.register(this); paintAuto(); true }))
                 },
             )
             choiceDialog(tr("Tu casa", "Your home"), opts.map { it.first to null }) { w -> opts.getOrNull(w)?.second?.invoke() }
@@ -596,15 +593,11 @@ class SitesActivity : UiActivity() {
         when {
             !WorkdayCenter.hasLocation(this) ->
                 requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION), 41)
-            !AutoSites.hasBackground(this) -> AlertDialog.Builder(this)
-                .setTitle(tr("Un permiso más", "One more permission"))
-                .setMessage(tr("En la pantalla que se abre, toca «Permitir todo el tiempo». Así el teléfono sabe cuándo llegas o te vas aunque el teclado esté cerrado.",
-                    "On the screen that opens, tap «Allow all the time». That way the phone knows when you arrive or leave even with the keyboard closed."))
-                .setPositiveButton(tr("Continuar", "Continue")) { _, _ ->
-                    requestPermissions(arrayOf("android.permission.ACCESS_BACKGROUND_LOCATION"), 42)
-                }
-                .setNegativeButton(tr("Ahora no", "Not now"), null)
-                .show()
+            !AutoSites.hasBackground(this) -> { panelDialog(tr("Un permiso más", "One more permission"),
+                tr("En la pantalla que se abre, toca «Permitir todo el tiempo». Así el teléfono sabe cuándo llegas o te vas aunque el teclado esté cerrado.",
+                    "On the screen that opens, tap «Allow all the time». That way the phone knows when you arrive or leave even with the keyboard closed."), View(this), listOf(
+                PanelBtn(tr("Ahora no", "Not now"), 1) { true },
+                PanelBtn(tr("Continuar", "Continue"), 0) { requestPermissions(arrayOf("android.permission.ACCESS_BACKGROUND_LOCATION"), 42); true })) }
             else -> {
                 AutoSites.register(this)
                 toast("¡Listo! Ya se anota solo cuando llegas y te vas.", "Done! Arrivals and departures are now logged automatically.")
@@ -859,28 +852,24 @@ class SitesActivity : UiActivity() {
         val box = field(tr("Pago por hora en este sitio (vacío = el normal)", "Hourly pay at this site (empty = normal)"),
             if (s.rate > 0) s.rate.toString().removeSuffix(".0") else "")
         box.inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-        val wrap = LinearLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(box, LinearLayout.LayoutParams(-1, -2)) }
-        AlertDialog.Builder(this)
-            .setTitle("📍 " + s.name)
-            .setMessage(tr("¿Este sitio te paga diferente por hora? Escribe cuánto. Déjalo vacío para usar tu pago normal.",
-                "Does this site pay a different hourly rate? Type it. Leave it empty to use your normal pay."))
-            .setView(wrap)
-            .setPositiveButton(tr("Guardar", "Save")) { _, _ ->
+        panelDialog(s.name, tr("¿Este sitio te paga diferente por hora? Escribe cuánto. Déjalo vacío para usar tu pago normal.",
+                "Does this site pay a different hourly rate? Type it. Leave it empty to use your normal pay."), box, listOf(
+            PanelBtn(tr("Cancelar", "Cancel"), 1) { true },
+            PanelBtn(tr("Guardar", "Save"), 0) {
                 SiteStore.setRate(prefs, s.name, box.text.toString().trim().replace(",", ".").toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0)
-                refresh()
-            }
-            .setNegativeButton(tr("Cancelar", "Cancel"), null)
-            .show()
+                refresh(); true
+            }))
     }
 
     private fun field(hint: String, value: String = "") = EditText(this).apply {
         this.hint = hint
         setText(value)
-        textSize = 15f
+        textSize = 16f
         setTextColor(TEXT)
         setHintTextColor(SUB)
-        setPadding(dp(14), dp(12), dp(14), dp(12))
-        background = GradientDrawable().apply { setColor(BG); cornerRadius = dpf(14f); setStroke(dp(1), LINE) }
+        setPadding(dp(16), dp(13), dp(16), dp(13))
+        background = GradientDrawable().apply { setColor(CARD2); cornerRadius = dpf(16f); setStroke(dp(1), LINE) }
+        setOnFocusChangeListener { v, has -> (v.background as? GradientDrawable)?.setStroke(dp(if (has) 2 else 1), if (has) CYAN else LINE) }
     }
 
     private fun saveHere(start: Boolean = false) {
@@ -917,37 +906,6 @@ class SitesActivity : UiActivity() {
     }
 
     private fun addByAddress() {
-        val name = field(tr("Nombre (ej. Bodega norte)", "Name (e.g. North warehouse)"))
-        val addr = field(tr("Dirección completa", "Full address"))
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), 0)
-            addView(name, LinearLayout.LayoutParams(-1, -2))
-            addView(addr, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        }
-        AlertDialog.Builder(this)
-            .setTitle(tr("Agregar sitio", "Add site"))
-            .setView(box)
-            .setPositiveButton(tr("Guardar", "Save")) { _, _ ->
-                val n = name.text.toString().trim()
-                val a = addr.text.toString().trim()
-                if (n.isEmpty() || a.isEmpty()) { toast("Pon el nombre y la dirección.", "Add the name and address."); return@setPositiveButton }
-                Thread {
-                    // Busca en el mapa dónde queda esa dirección (para que el GPS lo reconozca)
-                    val found = try {
-                        @Suppress("DEPRECATION")
-                        android.location.Geocoder(this, Locale.US).getFromLocationName(a, 1)?.firstOrNull()
-                    } catch (_: Exception) { null }
-                    runOnUiThread {
-                        SiteStore.add(prefs, SiteStore.Site(n, a, found?.latitude ?: 0.0, found?.longitude ?: 0.0))
-                        refresh()
-                        if (found == null) toast("Guardado, pero no encontré la dirección en el mapa. Mejor usa «Guardar donde estoy ahora» cuando estés ahí.",
-                            "Saved, but I couldn't find the address on the map. Better use «Save where I am now» when you're there.")
-                        else toast("Sitio guardado.", "Site saved.")
-                    }
-                }.start()
-            }
-            .setNegativeButton(tr("Cancelar", "Cancel"), null)
-            .show()
+        saveSitePanel("", 0.0, 0.0, byAddress = true) { refresh(); toast("Sitio guardado.", "Site saved.") }
     }
 }
