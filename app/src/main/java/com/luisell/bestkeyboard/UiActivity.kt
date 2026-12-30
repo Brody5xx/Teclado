@@ -2,7 +2,6 @@ package com.luisell.bestkeyboard
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -228,6 +227,78 @@ abstract class UiActivity : Activity() {
     }
 
     protected class PanelBtn(val label: String, val kind: Int, val act: () -> Boolean)
+
+    /**
+     * ✨ Igual que la ventanita gris de Android (AlertDialog.Builder), pero con el panel bonito de la app:
+     * título con la rayita de luz, botones redondos con degradado y entrada suave.
+     * Los botones de borrar salen en rojo solos.
+     */
+    protected inner class PrettyDialog {
+        private var title = ""
+        private var msg: String? = null
+        private var view: View? = null
+        private var cancelable = true
+        private var pos: Pair<String, ((android.content.DialogInterface, Int) -> Unit)?>? = null
+        private var neg: Pair<String, ((android.content.DialogInterface, Int) -> Unit)?>? = null
+        private var neu: Pair<String, ((android.content.DialogInterface, Int) -> Unit)?>? = null
+
+        fun setTitle(t: CharSequence?) = apply { title = t?.toString() ?: "" }
+        fun setMessage(m: CharSequence?) = apply { msg = m?.toString() }
+        fun setView(v: View) = apply { view = v }
+        fun setCancelable(c: Boolean) = apply { cancelable = c }
+        fun setPositiveButton(t: CharSequence, l: ((android.content.DialogInterface, Int) -> Unit)?) = apply { pos = t.toString() to l }
+        fun setNegativeButton(t: CharSequence, l: ((android.content.DialogInterface, Int) -> Unit)?) = apply { neg = t.toString() to l }
+        fun setNeutralButton(t: CharSequence, l: ((android.content.DialogInterface, Int) -> Unit)?) = apply { neu = t.toString() to l }
+
+        fun show(): android.app.Dialog {
+            var dlg: android.app.Dialog? = null
+            fun fire(l: ((android.content.DialogInterface, Int) -> Unit)?, which: Int): Boolean {
+                val d = dlg
+                if (l != null && d != null) try { l(d, which) } catch (_: Exception) { }
+                return true
+            }
+            val v = view
+            val content: View = when {
+                v != null -> { restyle(v); v }
+                !msg.isNullOrBlank() -> TextView(this@UiActivity).apply {
+                    text = msg; textSize = 15.5f; setTextColor(0xFFD5DAE6.toInt()); setLineSpacing(0f, 1.2f)
+                    setPadding(dp(4), dp(2), dp(4), dp(4))
+                }
+                else -> View(this@UiActivity)
+            }
+            val btns = ArrayList<PanelBtn>()
+            neg?.let { (t, l) -> btns.add(PanelBtn(t, 1) { fire(l, android.content.DialogInterface.BUTTON_NEGATIVE) }) }
+            neu?.let { (t, l) -> btns.add(PanelBtn(t, 1) { fire(l, android.content.DialogInterface.BUTTON_NEUTRAL) }) }
+            pos?.let { (t, l) ->
+                val danger = Regex("(?i)^(borrar|eliminar|quitar|delete|remove)").containsMatchIn(t.trim())
+                btns.add(PanelBtn(t, if (danger) 2 else 0) { fire(l, android.content.DialogInterface.BUTTON_POSITIVE) })
+            }
+            if (btns.isEmpty()) btns.add(PanelBtn(tr("Listo", "OK"), 0) { true })
+            val d = panelDialog(Emo.strip(title).trim(), if (v != null) msg else null, content, btns)
+            dlg = d
+            d.setCancelable(cancelable)
+            return d
+        }
+
+        /** Los cuadros de texto de adentro con el estilo nuevo (redondos, se iluminan al tocarlos). */
+        private fun restyle(v: View) {
+            if (v is android.widget.EditText) {
+                v.setTextColor(TEXT); v.setHintTextColor(SUB)
+                if (v.textSize < 15f * resources.displayMetrics.scaledDensity) v.textSize = 15.5f
+                v.setPadding(dp(16), dp(13), dp(16), dp(13))
+                v.background = GradientDrawable().apply { cornerRadius = dpf(16f); setColor(CARD2); setStroke(dp(1), LINE) }
+                val old = v.onFocusChangeListener
+                v.setOnFocusChangeListener { x, has ->
+                    (x.background as? GradientDrawable)?.setStroke(dp(if (has) 2 else 1), if (has) CYAN else LINE)
+                    old?.onFocusChange(x, has)
+                }
+            } else if (v is android.view.ViewGroup) {
+                // El margen de la ventanita gris ya no hace falta (el panel tiene el suyo)
+                if (v.paddingLeft >= dp(16) && v.parent == null) v.setPadding(0, v.paddingTop.coerceAtMost(dp(4)), 0, 0)
+                for (i in 0 until v.childCount) restyle(v.getChildAt(i))
+            }
+        }
+    }
 
     // ---- Los nombres para tocar rápido: cada uno con su «x» para quitarlo de la lista
     private val CHIP_HIDDEN = "chip_hidden"

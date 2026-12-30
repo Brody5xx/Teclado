@@ -1,6 +1,5 @@
 package com.luisell.bestkeyboard
 
-import android.app.AlertDialog
 import android.graphics.LinearGradient
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -121,7 +120,7 @@ class ShortcutsActivity : UiActivity() {
             addView(code, LinearLayout.LayoutParams(-1, -2))
             addView(text, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         }
-        AlertDialog.Builder(this)
+        PrettyDialog()
             .setTitle(if (item == null) tr("Atajo nuevo", "New shortcut") else tr("Editar atajo", "Edit shortcut"))
             .setView(wrap)
             .setPositiveButton(tr("Guardar", "Save")) { _, _ ->

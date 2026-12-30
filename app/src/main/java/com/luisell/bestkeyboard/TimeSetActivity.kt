@@ -1,7 +1,6 @@
 package com.luisell.bestkeyboard
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.app.NotificationManager
 import android.app.TimePickerDialog
 import android.content.Context

@@ -2,7 +2,6 @@ package com.luisell.bestkeyboard
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -313,7 +312,7 @@ class MainActivity : UiActivity() {
 
     /** 📧 Cómo dar el permiso de leer los avisos (para los códigos de correo). */
     private fun mailHelp() {
-        AlertDialog.Builder(this)
+        PrettyDialog()
             .setTitle(tr("Permitir códigos de correo", "Allow email codes"))
             .setMessage(tr(
                 "1. Toca «Abrir ajustes».\n" +
@@ -332,7 +331,7 @@ class MainActivity : UiActivity() {
 
     /** Android a veces bloquea este permiso en apps instaladas desde un APK: aquí se explica cómo permitirlo. */
     private fun smsBlockedHelp() {
-        AlertDialog.Builder(this)
+        PrettyDialog()
             .setTitle(tr("Permitir leer los códigos", "Allow reading codes"))
             .setMessage(tr(
                 "Si Android no te dejó dar el permiso:\n\n" +
@@ -412,7 +411,7 @@ class MainActivity : UiActivity() {
         msg.setTextColor(SUB)
         msg.setPadding(0, dp(10), 0, 0)
         box.addView(msg)
-        AlertDialog.Builder(this)
+        PrettyDialog()
             .setTitle(if (export) tr("Guardar copia de seguridad", "Save backup") else tr("Restaurar copia de seguridad", "Restore backup"))
             .setView(box)
             .setPositiveButton(tr("Seguir", "Continue")) { _, _ ->
@@ -442,7 +441,7 @@ class MainActivity : UiActivity() {
                     busyDlg.close()
                     if (ok) {
                         // Lo que Android no deja pasar de un teléfono a otro: hay que darlo otra vez
-                        android.app.AlertDialog.Builder(this)
+                        PrettyDialog()
                             .setTitle(tr("✅ ¡Todo se restauró!", "✅ Everything was restored!"))
                             .setMessage(tr(
                                 "Ajustes, estilo, palabras, Datos, frases, atajos, portapapeles, Mi jornada, tickets, sitios, pendientes, tu pago y tu fondo ya están aquí.\n\n" +
@@ -618,7 +617,8 @@ class MainActivity : UiActivity() {
             // Android pide un permiso especial: «Mostrar encima de otras apps»
             confirm("Un permiso más", "One more permission",
                 "En la pantalla que se abre, busca Best Keyboard y prende «Permitir mostrar encima de otras apps». Después vuelve aquí.",
-                "On the screen that opens, find Best Keyboard and turn on «Allow display over other apps». Then come back here.") {
+                "On the screen that opens, find Best Keyboard and turn on «Allow display over other apps». Then come back here.",
+                yes = tr("Abrir ajustes", "Open settings")) {
                 bubbleAsked = true
                 try {
                     startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")))
@@ -661,11 +661,12 @@ class MainActivity : UiActivity() {
     private var aiCard: View? = null
     private var gifCard: View? = null
 
-    private fun confirm(titleEs: String, titleEn: String, msgEs: String, msgEn: String, action: () -> Unit) {
-        AlertDialog.Builder(this)
+    private fun confirm(titleEs: String, titleEn: String, msgEs: String, msgEn: String,
+                        yes: String = tr("Borrar", "Delete"), action: () -> Unit) {
+        PrettyDialog()
             .setTitle(tr(titleEs, titleEn))
             .setMessage(tr(msgEs, msgEn))
-            .setPositiveButton(tr("Borrar", "Delete")) { _, _ -> action() }
+            .setPositiveButton(yes) { _, _ -> action() }
             .setNegativeButton(tr("Cancelar", "Cancel"), null)
             .show()
     }
@@ -1551,6 +1552,9 @@ class MainActivity : UiActivity() {
     /** Novedades de cada versión (la primera es la más nueva). */
     private fun releaseNotes(): List<Pair<String, String>> = listOf(
         "12.18.3" to tr("•  Mientras la IA piensa (Respuestas rápidas, Más formal…) también sale el diamante con la luz dando vueltas.", "•  While the AI is thinking (Quick replies, More formal…) the diamond with its spinning light also shows."),
+        "15.21.1" to tr(
+            "• Todas las ventanitas grises que quedaban ahora usan el panel bonito: título con la rayita de luz, cuadros de texto redondos que se iluminan y botones con degradado (los de borrar en rojo).\n• Arreglado: al prender la Burbuja IA, el botón decía «Borrar»; ahora dice «Abrir ajustes».",
+            "• All the remaining gray windows now use the pretty panel: title with the light line, round text boxes that light up and gradient buttons (delete ones in red).\n• Fixed: when turning on the AI bubble, the button said «Delete»; now it says «Open settings»."),
         "15.21.0" to tr(
             "• Nueva Burbuja IA (en Ajustes › Burbuja IA): un circulito que flota encima de cualquier app. Tócalo y se abre un panel con Chat, Traducir, Reescribir y Vocabulario.\n• Toma lo que escribiste en el cuadro donde estabas, lo que copiaste o tu última captura, y pone la respuesta ahí mismo (o la copia).\n• Arrástrala a cualquier lado: se pega al borde con un rebote. Para quitarla, llévala abajo a la X.",
             "• New AI bubble (Settings › AI bubble): a little circle that floats over any app. Tap it and a panel opens with Chat, Translate, Rewrite and Vocabulary.\n• It takes what you wrote in the box you were in, what you copied or your last screenshot, and puts the answer right there (or copies it).\n• Drag it anywhere: it sticks to the edge with a bounce. To remove it, drag it down to the X."),

@@ -1,6 +1,5 @@
 package com.luisell.bestkeyboard
 
-import android.app.AlertDialog
 import android.app.KeyguardManager
 import android.content.Context
 import android.graphics.LinearGradient
@@ -306,7 +305,7 @@ class DataActivity : UiActivity() {
             val del = IconView(this, Icons.CLOSE, 6f)
             del.color = SUB
             del.setOnClickListener {
-                AlertDialog.Builder(this)
+                PrettyDialog()
                     .setTitle(tr("¿Borrar este dato?", "Delete this item?"))
                     .setMessage(tr("Se borrará de tu teléfono.", "It will be deleted from your phone."))
                     .setPositiveButton(tr("Borrar", "Delete")) { _, _ -> VaultStore.remove(this, e.id); refreshVault() }
@@ -439,7 +438,7 @@ class DataActivity : UiActivity() {
         box.addView(shortcut, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         eyeView = eye
         paint()
-        AlertDialog.Builder(this)
+        PrettyDialog()
             .setTitle(if (old == null) tr("Agregar a Datos", "Add to Data") else tr("Cambiar dato", "Edit item"))
             .setView(box)
             .setPositiveButton(tr("Guardar", "Save")) { _, _ ->

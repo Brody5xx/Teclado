@@ -1,6 +1,5 @@
 package com.luisell.bestkeyboard
 
-import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.LinearGradient
 import android.graphics.Shader
@@ -36,7 +35,7 @@ class PrivacyActivity : UiActivity() {
     }
 
     private fun ask(es: String, en: String, action: () -> Unit) {
-        AlertDialog.Builder(this)
+        PrettyDialog()
             .setTitle(tr("¿Borrar?", "Delete?"))
             .setMessage(tr(es, en))
             .setPositiveButton(tr("Borrar", "Delete")) { _, _ -> action(); WordStore.scheduleSave(); paint() }

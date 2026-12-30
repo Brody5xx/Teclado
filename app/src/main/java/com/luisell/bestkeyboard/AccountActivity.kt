@@ -1,6 +1,5 @@
 package com.luisell.bestkeyboard
 
-import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -125,7 +124,7 @@ class AccountActivity : UiActivity() {
         }
         button(tr("Editar", "Edit"), primary = true) { showEdit() }
         button(tr("Eliminar cuenta", "Delete account")) {
-            AlertDialog.Builder(this)
+            PrettyDialog()
                 .setTitle(tr("¿Eliminar «${a.name}»?", "Delete «${a.name}»?"))
                 .setMessage(tr("Se borra de tu teléfono con todos sus datos.", "It's deleted from your phone with all its data."))
                 .setPositiveButton(tr("Eliminar", "Delete")) { _, _ -> VaultStore.remove(this, id); toast("Eliminada.", "Deleted."); finish() }

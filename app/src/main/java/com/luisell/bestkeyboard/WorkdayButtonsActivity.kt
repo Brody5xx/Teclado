@@ -1,6 +1,5 @@
 package com.luisell.bestkeyboard
 
-import android.app.AlertDialog
 import android.graphics.LinearGradient
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -239,7 +238,7 @@ class WorkdayButtonsActivity : UiActivity() {
             background = GradientDrawable().apply { setColor(BG); cornerRadius = dpf(14f); setStroke(dp(1), LINE) }
         }
         val wrap = LinearLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(box, LinearLayout.LayoutParams(-1, -2)) }
-        AlertDialog.Builder(this)
+        PrettyDialog()
             .setTitle(label)
             .setView(wrap)
             .setPositiveButton(tr("Guardar", "Save")) { _, _ ->
@@ -274,7 +273,7 @@ class WorkdayButtonsActivity : UiActivity() {
             background = GradientDrawable().apply { setColor(BG); cornerRadius = dpf(14f); setStroke(dp(1), LINE) }
         }
         val wrap = LinearLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(box, LinearLayout.LayoutParams(-1, -2)) }
-        AlertDialog.Builder(this)
+        PrettyDialog()
             .setTitle(tr("¿Cuántos minutos te descuentan?", "How many minutes are deducted?"))
             .setMessage(tr("Escribe los minutos de almuerzo (0 = nada, 90 = 1 hora y media).", "Type the lunch minutes (0 = none, 90 = an hour and a half)."))
             .setView(wrap)
@@ -350,7 +349,7 @@ class WorkdayButtonsActivity : UiActivity() {
             background = GradientDrawable().apply { setColor(BG); cornerRadius = dpf(14f); setStroke(dp(1), LINE) }
         }
         val wrap = LinearLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(box, LinearLayout.LayoutParams(-1, -2)) }
-        AlertDialog.Builder(this)
+        PrettyDialog()
             .setTitle(tr("Nombre del botón", "Button name"))
             .setView(wrap)
             .setPositiveButton(tr("Guardar", "Save")) { _, _ ->

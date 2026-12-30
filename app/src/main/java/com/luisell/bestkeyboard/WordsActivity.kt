@@ -1,6 +1,5 @@
 package com.luisell.bestkeyboard
 
-import android.app.AlertDialog
 import android.graphics.LinearGradient
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -253,7 +252,7 @@ class WordsActivity : UiActivity() {
             setSelection(text.length)
         }
         val wrap = LinearLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(box, LinearLayout.LayoutParams(-1, -2)) }
-        AlertDialog.Builder(this)
+        PrettyDialog()
             .setTitle(if (old == null) tr("Agregar palabra", "Add word") else tr("Cambiar palabra", "Change word"))
             .setView(wrap)
             .setPositiveButton(tr("Guardar", "Save")) { _, _ ->
