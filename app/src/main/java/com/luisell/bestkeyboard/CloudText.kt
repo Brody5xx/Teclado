@@ -178,6 +178,9 @@ object CloudText {
             low.contains("rate limit") || low.contains("too many requests") || low.contains("deprecat") || low.contains("unauthorized")
     }
 
+    /** 🫧 Pregunta a la IA gratis (Pollinations) y espera hasta [ms]. Llamar en segundo plano. */
+    fun askFree(prompt: String, ms: Long = 45_000L): String? = pollinations(prompt, System.currentTimeMillis() + ms)
+
     /** La dirección de siempre (como Best Notes): pregunta y devuelve el texto de la respuesta. */
     fun quickAsk(prompt: String, readMs: Int): String? {
         val seed = (Math.random() * 1_000_000).toInt()

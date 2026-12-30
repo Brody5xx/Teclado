@@ -603,8 +603,40 @@ class MainActivity : UiActivity() {
         refreshContacts()
     }
 
+    // ---- 🫧 Burbuja IA
+    private var bubbleBtn: TextView? = null
+    private var bubbleAsked = false
+
+    private fun refreshBubble() {
+        val on = BubbleService.running
+        bubbleBtn?.text = if (on) tr("Quitar la burbuja", "Remove the bubble") else tr("Prender la burbuja", "Turn on the bubble")
+    }
+
+    private fun toggleBubble() {
+        if (BubbleService.running) { BubbleService.stop(this); bubbleBtn?.postDelayed({ refreshBubble() }, 300); return }
+        if (!BubbleService.canDraw(this)) {
+            // Android pide un permiso especial: «Mostrar encima de otras apps»
+            confirm("Un permiso más", "One more permission",
+                "En la pantalla que se abre, busca Best Keyboard y prende «Permitir mostrar encima de otras apps». Después vuelve aquí.",
+                "On the screen that opens, find Best Keyboard and turn on «Allow display over other apps». Then come back here.") {
+                bubbleAsked = true
+                try {
+                    startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")))
+                } catch (_: Exception) {
+                    startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+                }
+            }
+            return
+        }
+        if (BubbleService.start(this)) toast("La burbuja ya está flotando. Tócala en cualquier app.", "The bubble is floating. Tap it in any app.")
+        bubbleBtn?.postDelayed({ refreshBubble() }, 400)
+    }
+
     override fun onResume() {
         super.onResume()
+        // 🫧 Volviste de dar el permiso: la burbuja se prende sola
+        if (bubbleAsked && BubbleService.canDraw(this)) { bubbleAsked = false; BubbleService.start(this) }
+        bubbleBtn?.postDelayed({ refreshBubble() }, 400)
         refreshStatus()
         refreshMic()
         refreshContacts()
@@ -973,6 +1005,17 @@ class MainActivity : UiActivity() {
         ), 13f, faded = true)
         text(tr("El texto se envía a la IA solo cuando tocas uno de esos botones.",
             "Text is sent to the AI only when you tap one of those buttons."), 12f, faded = true)
+
+        // ---- 🫧 Burbuja IA
+        card(tr("Burbuja IA", "AI bubble"), Icons.BUBBLE, keywords = "burbuja flotante encima apps chat traducir reescribir vocabulario floating bubble overlay translate rewrite")
+        text(tr("Un circulito que flota encima de cualquier app. Tócalo para chatear con la IA, traducir, reescribir o saber qué significa una palabra. " +
+                "Toma lo que escribiste en el cuadro donde estabas (o lo copiado, o tu última captura) y pone la respuesta ahí mismo. " +
+                "Arrástralo abajo, a la X, para quitarlo.",
+            "A little circle that floats over any app. Tap it to chat with the AI, translate, rewrite or learn what a word means. " +
+                "It takes what you wrote in the box you were in (or what you copied, or your last screenshot) and puts the answer right there. " +
+                "Drag it down to the X to remove it."), 13f, faded = true)
+        bubbleBtn = button("") { toggleBubble() }
+        refreshBubble()
 
         // ---- Permisos y herramientas
         card(tr("Voz, cámara y capturas", "Voice, camera and screenshots"), Icons.MIC)
@@ -1508,6 +1551,9 @@ class MainActivity : UiActivity() {
     /** Novedades de cada versión (la primera es la más nueva). */
     private fun releaseNotes(): List<Pair<String, String>> = listOf(
         "12.18.3" to tr("•  Mientras la IA piensa (Respuestas rápidas, Más formal…) también sale el diamante con la luz dando vueltas.", "•  While the AI is thinking (Quick replies, More formal…) the diamond with its spinning light also shows."),
+        "15.21.0" to tr(
+            "• Nueva Burbuja IA (en Ajustes › Burbuja IA): un circulito que flota encima de cualquier app. Tócalo y se abre un panel con Chat, Traducir, Reescribir y Vocabulario.\n• Toma lo que escribiste en el cuadro donde estabas, lo que copiaste o tu última captura, y pone la respuesta ahí mismo (o la copia).\n• Arrástrala a cualquier lado: se pega al borde con un rebote. Para quitarla, llévala abajo a la X.",
+            "• New AI bubble (Settings › AI bubble): a little circle that floats over any app. Tap it and a panel opens with Chat, Translate, Rewrite and Vocabulary.\n• It takes what you wrote in the box you were in, what you copied or your last screenshot, and puts the answer right there (or copies it).\n• Drag it anywhere: it sticks to the edge with a bounce. To remove it, drag it down to the X."),
         "15.20.2" to tr(
             "• Arreglado: al pasar de un cuadro de texto a uno de números (o al revés) en la misma app, el teclado se quedaba en el de antes. Ahora cambia solo a números o a letras.",
             "• Fixed: when moving from a text box to a number box (or the other way) in the same app, the keyboard stayed on the previous one. Now it switches to numbers or letters by itself."),

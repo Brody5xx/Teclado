@@ -413,6 +413,8 @@ class WorkdayReceiver : BroadcastReceiver() {
             // Al prender el teléfono las geocercas se borran: se vuelven a poner. Y a las 3 a. m. también,
             // para que el plan del día nuevo (los sitios que elegiste) empiece a contar
             AutoSites.register(ctx)
+            // 🫧 Si tenías la burbuja IA prendida, vuelve
+            if (intent.action != WorkdayCenter.ACTION_REFRESH) try { BubbleService.restore(ctx) } catch (_: Throwable) { }
             return
         }
         val kind = intent.getStringExtra(WorkdayCenter.EXTRA_KIND) ?: return

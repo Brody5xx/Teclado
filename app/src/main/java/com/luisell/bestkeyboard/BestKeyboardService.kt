@@ -2116,6 +2116,49 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
         return Anywhere.isOn(this) && hardKb
     }
 
+    // ---------------------------------------------------------------- 🫧 Burbuja IA
+
+    /**
+     * 🫧 Lo que tienes en el cuadro donde estabas escribiendo (lo seleccionado, o todo el cuadro).
+     * Devuelve el texto y si era una parte seleccionada. Nunca en contraseñas ni en incógnito.
+     */
+    fun fieldTextForBubble(): Pair<String, Boolean>? {
+        if (!inputActive || isPassword || incognito) return null
+        val ic = currentInputConnection ?: return null
+        return try {
+            val sel = ic.getSelectedText(0)?.toString()
+            if (!sel.isNullOrBlank()) return sel to true
+            val ex = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest().apply { hintMaxChars = 6000 }, 0)
+            val all = ex?.text?.toString() ?: ((ic.getTextBeforeCursor(4000, 0)?.toString() ?: "") + (ic.getTextAfterCursor(4000, 0)?.toString() ?: ""))
+            all.takeIf { it.isNotBlank() }?.let { it to false }
+        } catch (_: Exception) { null }
+    }
+
+    /**
+     * 🫧 Pone la respuesta de la burbuja en el cuadro donde estabas.
+     * [replace] = cambia lo que había (lo seleccionado o todo el cuadro); si no, la agrega donde está el cursor.
+     */
+    fun putFromBubble(text: String, replace: Boolean): Boolean {
+        if (!inputActive || isPassword) return false
+        val ic = currentInputConnection ?: return false
+        return try {
+            ic.beginBatchEdit()
+            if (replace) {
+                val sel = ic.getSelectedText(0)
+                if (sel.isNullOrEmpty()) {
+                    val ex = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest().apply { hintMaxChars = 6000 }, 0)
+                    val len = ex?.text?.length ?: -1
+                    if (len > 0) ic.setSelection(0, len)
+                    else { ic.performContextMenuAction(android.R.id.selectAll) }
+                }
+            }
+            ic.commitText(text, 1)
+            ic.endBatchEdit()
+            scheduleUpdate()
+            true
+        } catch (_: Exception) { try { ic.endBatchEdit() } catch (_: Exception) { }; false }
+    }
+
     /** Lo intenta varias veces mientras se cierra la cortina y la app recupera el foco. */
     fun forceShowSoon() {
         for (ms in longArrayOf(150L, 450L, 900L, 1600L, 2600L)) handler.postDelayed({
