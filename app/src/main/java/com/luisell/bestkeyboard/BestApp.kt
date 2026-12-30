@@ -50,5 +50,27 @@ object CrashLog {
     }
 
     fun last(ctx: Context): String? = file(ctx).takeIf { it.exists() }?.readText()
+
+    /** ⚠️ Si hay un error nuevo que no has visto: un aviso para mandarlo (toca y se abre el panel). */
+    fun notifyIfNew(ctx: Context) {
+        try {
+            val err = last(ctx) ?: return
+            val p = Prefs.get(ctx)
+            if (p.getInt("crash_notified", 0) == err.hashCode() || p.getInt("crash_seen", 0) == err.hashCode()) return
+            p.edit().putInt("crash_notified", err.hashCode()).apply()
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel("errors") == null)
+                nm.createNotificationChannel(android.app.NotificationChannel("errors", L.t("Errores", "Errors"), android.app.NotificationManager.IMPORTANCE_DEFAULT))
+            val pi = android.app.PendingIntent.getActivity(ctx, 7401,
+                android.content.Intent(ctx, MainActivity::class.java).putExtra("crash", true).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+            @Suppress("DEPRECATION")
+            val b = if (Build.VERSION.SDK_INT >= 26) android.app.Notification.Builder(ctx, "errors") else android.app.Notification.Builder(ctx)
+            nm.notify(7401, b.setSmallIcon(android.R.drawable.stat_notify_error)
+                .setContentTitle(L.t("Best Keyboard tuvo un error", "Best Keyboard had an error"))
+                .setContentText(L.t("Toca para mandarlo y arreglarlo.", "Tap to send it so it gets fixed."))
+                .setContentIntent(pi).setAutoCancel(true).build())
+        } catch (_: Throwable) { }
+    }
     fun clear(ctx: Context) { file(ctx).delete() }
 }

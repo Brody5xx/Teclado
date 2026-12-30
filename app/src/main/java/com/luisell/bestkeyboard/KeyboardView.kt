@@ -1874,7 +1874,8 @@ class KeyboardView(context: Context) : View(context) {
             c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill)
             fill.shader = null
         } else c.drawColor(p.bg)
-        if (p.effect.startsWith("matrix")) drawMatrix(c)
+        if (PowerSave.low) { lastRain = 0L; lastAmb = 0L } // 🔋 poca batería: sin efectos que se mueven solos
+        else if (p.effect.startsWith("matrix")) drawMatrix(c)
         else if (p.effect.isNotEmpty()) drawAmbient(c, p)
         else { lastRain = 0L; lastAmb = 0L }
         diamondLit = false

@@ -120,6 +120,33 @@ class UserData {
             .map { it.value.second[0] to it.value.second }
     }
 
+    /**
+     * ✍️ «Enseñarle cómo escribo»: aprende de un texto que pegaste (mensajes, reportes que ya escribiste):
+     * tus palabras, qué palabra sueles poner después de otra y tus frases completas. Devuelve cuántas palabras leyó.
+     */
+    fun learnText(text: String, langOf: (String) -> String?): Int {
+        var n = 0
+        for (part in text.split(Regex("(?<=[.!?\n])"))) {
+            val t = part.trim()
+            if (t.isEmpty()) continue
+            learnSentence(t)
+            // Un signo corta la frase (como al escribir)
+            for (seg in t.split(Regex("[,;:()\"«»¿¡]"))) {
+                val w = tokens(seg).filter { x -> x.none { it.isDigit() } && x.length < 30 }
+                for (i in w.indices) {
+                    add(w[i], 1, langOf(w[i].lowercase()))
+                    n++
+                    if (i >= 1) addBigram(w[i - 1], w[i])
+                    if (i >= 2) addTrigram(w[i - 2], w[i - 1], w[i])
+                }
+            }
+        }
+        return n
+    }
+
+    /** Tus frases que más usas (para verlas y borrar las que no quieres). */
+    fun topSentences(max: Int): List<Sent> = sentences.values.filter { it.count >= 2 }.sortedByDescending { it.count * 10 + it.day / 30 }.take(max)
+
     /** Borra una frase guardada. */
     fun forgetSentence(text: String) { if (sentences.remove(tokens(text).joinToString(" ") { it.lowercase() }) != null) dirty = true }
     /** Palabras que borraste de las sugerencias (mantener presionada → Borrar): no vuelven a salir. */

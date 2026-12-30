@@ -87,6 +87,8 @@ class MainActivity : UiActivity() {
         window.navigationBarColor = BG
         setContentView(buildUi())
         handleAsk(intent)
+        // ⚠️ Si hubo un error nuevo, sale el panel para mandarlo (una vez por cada error)
+        CrashLog.last(this)?.let { e -> if (prefs.getInt("crash_seen", 0) != e.hashCode() && intent?.getBooleanExtra("crash", false) != true) window.decorView.postDelayed({ showCrashPanel() }, 600) }
         TicketReminder.schedule(this)
         WorkdayCenter.refresh(this)
         AutoBackup.schedule(this)
@@ -246,6 +248,8 @@ class MainActivity : UiActivity() {
     }
 
     private fun handleAsk(i: Intent?) {
+        if (i?.getBooleanExtra("bubble_reader", false) == true) window.decorView.post { askReader() }
+        if (i?.getBooleanExtra("crash", false) == true) window.decorView.post { showCrashPanel() }
         if (i?.getBooleanExtra(EXTRA_ASK_MIC, false) == true) askMic()
         if (i?.getBooleanExtra(EXTRA_ASK_CAMERA, false) == true) askCamera()
         if (i?.getBooleanExtra(EXTRA_ASK_LOCATION, false) == true) {
@@ -606,9 +610,155 @@ class MainActivity : UiActivity() {
     private var bubbleBtn: TextView? = null
     private var bubbleAsked = false
 
+    private var readerBtn: TextView? = null
+    private var hideBtn: TextView? = null
+
     private fun refreshBubble() {
         val on = BubbleService.running
         bubbleBtn?.text = if (on) tr("Quitar la burbuja", "Remove the bubble") else tr("Prender la burbuja", "Turn on the bubble")
+        readerBtn?.text = if (BubbleReader.enabled(this)) tr("✓ Puede leer la pantalla", "✓ Can read the screen") else tr("Permitir leer la pantalla", "Allow reading the screen")
+        val n = BubbleService.hiddenApps(this).size
+        hideBtn?.text = if (n == 0) tr("Apps donde se esconde", "Apps where it hides") else tr("Se esconde en $n apps", "Hides in $n apps")
+    }
+
+    /**
+     * ⚠️ «Algo salió mal»: la app o el teclado se cerró por un error. Puedes contar qué estabas haciendo
+     * y mandarlo con un toque (a Claude, por WhatsApp, correo…), o copiarlo.
+     */
+    private fun showCrashPanel() {
+        val err = CrashLog.last(this) ?: return
+        prefs.edit().putInt("crash_seen", err.hashCode()).apply()
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(TextView(this).apply {
+            text = err.lineSequence().filter { it.isNotBlank() }.take(5).joinToString("\n")
+            textSize = 11f; setTextColor(SUB); typeface = android.graphics.Typeface.MONOSPACE
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply { cornerRadius = dpf(14f); setColor(0xFF0E1119.toInt()); setStroke(dp(1), 0x44F87171) }
+        })
+        val note = android.widget.EditText(this).apply { hint = tr("¿Qué estabas haciendo? (opcional)", "What were you doing? (optional)"); minLines = 2 }
+        box.addView(note, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        fun full(): String {
+            val n = note.text.toString().trim()
+            return (if (n.isNotEmpty()) tr("Lo que estaba haciendo: ", "What I was doing: ") + n + "\n\n" else "") + err
+        }
+        PrettyDialog()
+            .setTitle(tr("Algo salió mal", "Something went wrong"))
+            .setMessage(tr("La app o el teclado se cerró por un error. Mándamelo para arreglarlo: solo lleva la versión, el modelo del teléfono y en qué parte falló (nada de lo que escribes).",
+                "The app or keyboard closed because of an error. Send it so it can be fixed: it only has the version, the phone model and where it failed (nothing you type)."))
+            .setView(box)
+            .setNegativeButton(tr("Ya lo mandé", "Already sent")) { _, _ -> CrashLog.clear(this); recreate() }
+            .setNeutralButton(tr("Copiar", "Copy")) { _, _ ->
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("Error", full()))
+                toast("Error copiado. Pégalo en el chat con Claude.", "Error copied. Paste it in the chat with Claude.")
+            }
+            .setPositiveButton(tr("Enviar", "Send")) { _, _ ->
+                try {
+                    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"; putExtra(Intent.EXTRA_TEXT, full()); putExtra(Intent.EXTRA_SUBJECT, "Best Keyboard error")
+                    }, tr("Enviar el error", "Send the error")))
+                } catch (_: Exception) { }
+            }
+            .show()
+    }
+
+    /** 📱 Los pasos para que la burbuja pueda leer la pantalla (Accesibilidad). */
+    private fun askReader() {
+        if (BubbleReader.enabled(this)) {
+            toast("Ya puede leer la pantalla. Para quitarlo: Ajustes › Accesibilidad › Best Keyboard.", "It can already read the screen. To turn it off: Settings › Accessibility › Best Keyboard.")
+            return
+        }
+        PrettyDialog()
+            .setTitle(tr("Leer la pantalla", "Read the screen"))
+            .setMessage(tr(
+                "Así la burbuja toma el texto de la app donde estás (un mensaje, una página, un correo) sin hacer captura. " +
+                    "Solo lee cuando tú la tocas, nunca lee contraseñas y no guarda nada.\n\n" +
+                    "1. Toca «Abrir ajustes».\n" +
+                    "2. Entra a «Apps instaladas» (o «Servicios descargados») y toca Best Keyboard.\n" +
+                    "3. Préndelo y acepta.\n" +
+                    "4. Si Android dice que es un ajuste restringido: ve a Ajustes › Apps › Best Keyboard, toca los 3 puntitos ⋮ arriba › «Permitir ajustes restringidos» y repite el paso 2.\n" +
+                    "5. Vuelve aquí.",
+                "This way the bubble takes the text from the app you're in (a message, a page, an email) without a screenshot. " +
+                    "It only reads when you tap it, never reads passwords and saves nothing.\n\n" +
+                    "1. Tap «Open settings».\n" +
+                    "2. Go to «Installed apps» (or «Downloaded services») and tap Best Keyboard.\n" +
+                    "3. Turn it on and accept.\n" +
+                    "4. If Android says it's a restricted setting: go to Settings › Apps › Best Keyboard, tap the 3 dots ⋮ at the top › «Allow restricted settings» and repeat step 2.\n" +
+                    "5. Come back here."))
+            .setPositiveButton(tr("Abrir ajustes", "Open settings")) { _, _ ->
+                try { startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) } catch (_: Exception) { }
+            }
+            .setNegativeButton(tr("Ahora no", "Not now"), null)
+            .show()
+    }
+
+    /** 🙈 Elegir las apps donde la burbuja se esconde. */
+    private fun pickHiddenApps() {
+        toast("Buscando tus apps…", "Finding your apps…")
+        Thread {
+            val pm = packageManager
+            val apps = try {
+                pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+                    .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+                    .filter { it.first != packageName }
+                    .distinctBy { it.first }
+                    .sortedBy { it.second.lowercase() }
+            } catch (_: Exception) { emptyList() }
+            runOnUiThread { showHiddenPicker(apps) }
+        }.start()
+    }
+
+    private fun showHiddenPicker(apps: List<Pair<String, String>>) {
+        val chosen = HashSet(BubbleService.hiddenApps(this))
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val search = android.widget.EditText(this).apply { hint = tr("Buscar app…", "Search app…"); isSingleLine = true }
+        box.addView(search, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(list)
+        fun paint(q: String) {
+            list.removeAllViews()
+            for ((pkg, name) in apps) {
+                if (q.isNotEmpty() && !name.contains(q, true)) continue
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(8), dp(4), dp(8)) }
+                val icon = android.widget.ImageView(this)
+                try { icon.setImageDrawable(packageManager.getApplicationIcon(pkg)) } catch (_: Exception) { }
+                row.addView(icon, LinearLayout.LayoutParams(dp(34), dp(34)))
+                row.addView(TextView(this).apply { text = name; textSize = 15f; setTextColor(TEXT); setPadding(dp(12), 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
+                val check = TextView(this).apply { gravity = android.view.Gravity.CENTER; textSize = 15f }
+                fun paintCheck() {
+                    val on = pkg in chosen
+                    check.text = if (on) "\u2713" else ""
+                    check.setTextColor(0xFF0B0D12.toInt())
+                    check.background = if (on) GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(CYAN, VIOLET)).apply { shape = GradientDrawable.OVAL }
+                        else GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(dp(2), LINE) }
+                }
+                paintCheck()
+                row.addView(check, LinearLayout.LayoutParams(dp(28), dp(28)))
+                row.setOnClickListener {
+                    if (!chosen.add(pkg)) chosen.remove(pkg)
+                    paintCheck()
+                    check.scaleX = 0.7f; check.scaleY = 0.7f
+                    check.animate().scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(android.view.animation.OvershootInterpolator(3f)).start()
+                }
+                list.addView(row)
+            }
+        }
+        paint("")
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(e: android.text.Editable?) { paint(e?.toString()?.trim() ?: "") }
+            override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+            override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+        })
+        PrettyDialog()
+            .setTitle(tr("Apps donde se esconde", "Apps where it hides"))
+            .setMessage(tr("Marca las apps donde no quieres ver la burbuja (juegos, videos, el banco…). Se esconde sola al abrirlas y vuelve al salir. " +
+                    "Funciona al instante con «Leer la pantalla» prendido; si no, cuando abres el teclado en esa app.",
+                "Check the apps where you don't want the bubble (games, videos, your bank…). It hides by itself when you open them and comes back when you leave. " +
+                    "Works instantly with «Read the screen» on; otherwise when you open the keyboard in that app."))
+            .setView(box)
+            .setPositiveButton(tr("Guardar", "Save")) { _, _ -> BubbleService.setHiddenApps(this, chosen); refreshBubble() }
+            .setNegativeButton(tr("Cancelar", "Cancel"), null)
+            .show()
     }
 
     private fun toggleBubble() {
@@ -1016,6 +1166,9 @@ class MainActivity : UiActivity() {
                 "It takes what you wrote in the box you were in (or what you copied, or your last screenshot) and puts the answer right there. " +
                 "Drag it down to the X to remove it."), 13f, faded = true)
         bubbleBtn = button("") { toggleBubble() }
+        readerBtn = button("") { askReader() }
+        hideBtn = button("") { pickHiddenApps() }
+        button(tr("Mis bots", "My bots")) { startActivity(Intent(this, BotsActivity::class.java)) }
         refreshBubble()
 
         // ---- Permisos y herramientas
@@ -1552,6 +1705,9 @@ class MainActivity : UiActivity() {
     /** Novedades de cada versión (la primera es la más nueva). */
     private fun releaseNotes(): List<Pair<String, String>> = listOf(
         "12.18.3" to tr("•  Mientras la IA piensa (Respuestas rápidas, Más formal…) también sale el diamante con la luz dando vueltas.", "•  While the AI is thinking (Quick replies, More formal…) the diamond with its spinning light also shows."),
+        "15.22.0" to tr(
+            "• Mis bots: crea asistentes con tus instrucciones (ej. «Reporte de trabajo»). Salen como pestañas en la Burbuja IA; con «+ Bot» creas otro.\n• La burbuja puede leer la pantalla (con el permiso de Accesibilidad): toca «Leer la pantalla» y toma el texto de la app donde estás, sin captura.\n• Nueva pestaña Frases en la burbuja: toca una de tus frases y se pone en el chat.\n• Apps donde se esconde: elige apps (juegos, videos, el banco…) y la burbuja se esconde sola ahí.\n• Mi forma de escribir (en Palabras): pégale mensajes o reportes tuyos para que aprenda más rápido, y ve o borra tus frases más usadas.\n• Ahorro de batería: con «Ahorro de energía» o 15% de batería, el teclado y la burbuja se quedan tranquilos (sin efectos que se mueven solos y el video de fondo quieto).\n• Algo salió mal: si la app o el teclado se cierra por un error, te sale un aviso y un panel para contar qué hacías y mandarlo con un toque.",
+            "• My bots: create assistants with your instructions (e.g. «Work report»). They show as tabs in the AI bubble; «+ Bot» makes another.\n• The bubble can read the screen (with the Accessibility permission): tap «Read the screen» to take the text from the app you're in, no screenshot.\n• New Phrases tab in the bubble: tap one of your phrases and it goes into the chat.\n• Apps where it hides: choose apps (games, videos, your bank…) and the bubble hides there by itself.\n• My writing style (in Words): paste your messages or reports so it learns faster, and see or delete your most used sentences.\n• Battery saving: with «Power saving» on or 15% battery, the keyboard and bubble stay calm (no moving effects and the background video stays still).\n• Something went wrong: if the app or keyboard closes from an error, you get a notice and a panel to say what you were doing and send it with one tap."),
         "15.21.1" to tr(
             "• Todas las ventanitas grises que quedaban ahora usan el panel bonito: título con la rayita de luz, cuadros de texto redondos que se iluminan y botones con degradado (los de borrar en rojo).\n• Arreglado: al prender la Burbuja IA, el botón decía «Borrar»; ahora dice «Abrir ajustes».",
             "• All the remaining gray windows now use the pretty panel: title with the light line, round text boxes that light up and gradient buttons (delete ones in red).\n• Fixed: when turning on the AI bubble, the button said «Delete»; now it says «Open settings»."),

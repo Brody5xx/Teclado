@@ -97,6 +97,19 @@ class WordsActivity : UiActivity() {
         fixList.background = GradientDrawable().apply { setColor(CARD); cornerRadius = dpf(22f); setStroke(dp(1), LINE) }
         fixList.setPadding(dp(14), dp(4), dp(6), dp(4))
         root.addView(fixList, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+
+        // ✍️ Mi forma de escribir
+        card(tr("Mi forma de escribir", "My writing style"), Icons.BUBBLE)
+        text(tr("El teclado aprende solo mientras escribes: tus palabras, qué palabra sueles poner después de otra y tus frases de siempre (te las sugiere completas). " +
+                "Para que aprenda más rápido, pégale mensajes o reportes que ya escribiste.",
+            "The keyboard learns by itself while you type: your words, which word you usually put after another, and your usual sentences (it suggests them whole). " +
+                "To make it learn faster, paste messages or reports you already wrote."), 13f, faded = true)
+        button(tr("Enseñarle cómo escribo", "Teach it how I write"), primary = true) { teach() }
+        styleHead = text("", 13f, faded = true)
+        styleList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        styleList.background = GradientDrawable().apply { setColor(CARD); cornerRadius = dpf(22f); setStroke(dp(1), LINE) }
+        styleList.setPadding(dp(14), dp(4), dp(6), dp(4))
+        root.addView(styleList, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         setContentView(sv)
 
         count.text = tr("Cargando…", "Loading…")
@@ -109,6 +122,56 @@ class WordsActivity : UiActivity() {
     }
 
     private fun user() = WordStore.engine?.user
+
+    private lateinit var styleHead: TextView
+    private lateinit var styleList: LinearLayout
+
+    /** ✍️ Tus frases que más usas: tócale la X para que no la sugiera más. */
+    private fun paintStyle() {
+        if (!::styleList.isInitialized) return
+        styleList.removeAllViews()
+        val top = try { user()?.topSentences(15) } catch (_: Exception) { null } ?: emptyList()
+        styleHead.text = if (top.isEmpty()) tr("Todavía no tiene frases tuyas que repitas.", "No repeated sentences of yours yet.")
+            else tr("Tus frases que más usas:", "Your most used sentences:")
+        styleList.visibility = if (top.isEmpty()) View.GONE else View.VISIBLE
+        for ((i, st) in top.withIndex()) {
+            if (i > 0) styleList.addView(View(this).apply { setBackgroundColor(LINE) }, LinearLayout.LayoutParams(-1, dp(1)))
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, dp(8)) }
+            val phrase = st.words.joinToString(" ")
+            row.addView(TextView(this).apply { text = phrase; textSize = 14.5f; setTextColor(TEXT) }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(TextView(this).apply { text = "${st.count}×"; textSize = 12f; setTextColor(SUB); setPadding(dp(8), 0, dp(4), 0) })
+            val del = IconView(this, Icons.CLOSE, 6f); del.color = SUB
+            del.setOnClickListener {
+                user()?.forgetSentence(phrase); WordStore.scheduleSave()
+                row.animate().alpha(0f).translationX(dpf(40f)).setDuration(180).withEndAction { paintStyle() }.start()
+            }
+            row.addView(del, LinearLayout.LayoutParams(dp(40), dp(40)))
+            styleList.addView(row)
+        }
+    }
+
+    /** ✍️ Pega mensajes o reportes tuyos y el teclado aprende de ellos. */
+    private fun teach() {
+        val box = EditText(this).apply {
+            hint = tr("Pega aquí mensajes, correos o reportes que escribiste…", "Paste messages, emails or reports you wrote…")
+            minLines = 6; maxLines = 12; gravity = Gravity.TOP or Gravity.START
+        }
+        PrettyDialog()
+            .setTitle(tr("Enseñarle cómo escribo", "Teach it how I write"))
+            .setMessage(tr("Solo se guarda en tu teléfono. No pegues contraseñas ni datos privados.", "It's only saved on your phone. Don't paste passwords or private data."))
+            .setView(box)
+            .setPositiveButton(tr("Aprender", "Learn")) { _, _ ->
+                val t = box.text.toString()
+                val eng = WordStore.engine
+                if (t.isBlank() || eng == null) return@setPositiveButton
+                val n = eng.user.learnText(t) { eng.langOf(it) }
+                WordStore.scheduleSave()
+                toast("Listo: aprendió de $n palabras.", "Done: it learned from $n words.")
+                refresh()
+            }
+            .setNegativeButton(tr("Cancelar", "Cancel"), null)
+            .show()
+    }
 
     private lateinit var fixHead: TextView
     private lateinit var fixList: LinearLayout
@@ -185,6 +248,7 @@ class WordsActivity : UiActivity() {
     /** Dibuja la lista (en orden alfabético, con la búsqueda). */
     private fun refresh() {
         val u = user() ?: return
+        paintStyle()
         refreshBlocked()
         refreshFixes()
         val all = u.words.values.filter { it.known }.sortedBy { it.display.lowercase() }

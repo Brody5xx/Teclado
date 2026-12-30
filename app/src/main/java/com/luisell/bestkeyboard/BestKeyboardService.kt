@@ -395,6 +395,7 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
         prefs = Prefs.get(this)
         instance = this
         try { Anywhere.refresh(this) } catch (_: Exception) { }
+        CrashLog.notifyIfNew(this) // ⚠️ el teclado se cerró por un error: aviso para mandarlo
         CloudText.onSuccess = { kv?.flashAi() } // ✨ la IA terminó: destello de luz
         TicketReminder.schedule(this)
         @Suppress("DEPRECATION")
@@ -2195,7 +2196,8 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        if (!restarting) { undoSnap = null; kv?.playIntro() } // ⌨️ la luz de bienvenida
+        PowerSave.check(this) // 🔋 con poca batería: sin efectos que se mueven solos
+        if (!restarting) { undoSnap = null; if (!PowerSave.low) kv?.playIntro() } // ⌨️ la luz de bienvenida
         if (!restarting) try { Stores.refreshSoon(this) } catch (_: Throwable) { } // 🛒 las ferreterías de por aquí (si tienes lista)
         // 🖼 Volviste de la galería: se abre la imagen para tocar el texto
         if (pickWaiting) handler.postDelayed({ takePicked() }, 180L)
@@ -2209,7 +2211,13 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
             curPkg = pkg
             if (!restarting && prefs.getBoolean(Prefs.APP_LANG_MEMORY, true)) appLangs()[pkg]?.let { if (it != lang) setLang(it) }
         }
-        if (BgMedia.kind(this) == "video") bgVideoView?.play()
+        if (BgMedia.kind(this) == "video") {
+            bgVideoView?.play()
+            // 🔋 Poca batería: el video se queda quieto (en su primer cuadro)
+            if (PowerSave.low) handler.postDelayed({ if (PowerSave.low) bgVideoView?.pause() }, 700L)
+        }
+        // 🫧 La burbuja se esconde en las apps de tu lista
+        if (pkg.isNotEmpty()) try { BubbleService.onApp(this, pkg) } catch (_: Throwable) { }
         // Android vuelve a poner el teclado abajo al abrirse: si es flotante, se acomoda otra vez
         if (prefs.getBoolean(Prefs.FLOAT, false)) handler.post { applyFloat() }
         if (!isPassword) maybeShowWord()

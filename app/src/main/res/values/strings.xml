@@ -4,4 +4,6 @@
     <string name="subtype_es">Español</string>
     <string name="subtype_en">English</string>
     <string name="widget_workday_desc">Mi jornada / My workday</string>
+    <string name="bubble_reader">Best Keyboard: leer la pantalla para la Burbuja IA</string>
+    <string name="bubble_reader_desc">Deja que la Burbuja IA lea el texto de la pantalla cuando tú la tocas (para traducir, explicar o responder), y que se esconda en las apps que tú elijas. No lee contraseñas, no guarda nada y solo manda texto a la IA cuando tú tocas un botón. / Lets the AI bubble read the text on the screen when you tap it, and hide in apps you choose. It never reads passwords, saves nothing and only sends text to the AI when you tap a button.</string>
 </resources>

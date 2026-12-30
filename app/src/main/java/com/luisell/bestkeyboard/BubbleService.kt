@@ -67,6 +67,18 @@ class BubbleService : Service() {
         const val ACTION_STOP = "com.luisell.bestkeyboard.BUBBLE_STOP"
         @Volatile var running = false
             private set
+        @Volatile private var me: BubbleService? = null
+        const val PREF_HIDE = "bubble_hide_apps"
+
+        /** Las apps donde se esconde la burbuja. */
+        fun hiddenApps(ctx: Context): Set<String> = Prefs.get(ctx).getStringSet(PREF_HIDE, emptySet()) ?: emptySet()
+        fun setHiddenApps(ctx: Context, s: Set<String>) { Prefs.get(ctx).edit().putStringSet(PREF_HIDE, HashSet(s)).apply() }
+
+        /** Estás en otra app (lo avisa Accesibilidad, o el teclado cuando escribes). */
+        fun onApp(ctx: Context, pkg: String) {
+            val s = me ?: return
+            Handler(Looper.getMainLooper()).post { try { s.appChanged(pkg) } catch (_: Throwable) { } }
+        }
 
         fun canDraw(ctx: Context) = Settings.canDrawOverlays(ctx)
 
@@ -96,6 +108,11 @@ class BubbleService : Service() {
     private var panel: View? = null
     private var dp = 1f
 
+    // 📱 Lo que había en la pantalla cuando tocaste la burbuja (con Accesibilidad)
+    private var screenText: String? = null
+    // 🙈 Escondida porque estás en una app de tu lista
+    private var hiddenFor: String? = null
+
     // Lo que había en el cuadro donde estabas (para ponerle la respuesta)
     private var fieldText: String? = null
     private var fieldIsSelection = false
@@ -108,6 +125,7 @@ class BubbleService : Service() {
         dp = resources.displayMetrics.density
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         running = true
+        me = this
         goForeground()
         if (!canDraw(this)) { stopSelf(); return }
         showBubble()
@@ -121,6 +139,7 @@ class BubbleService : Service() {
 
     override fun onDestroy() {
         running = false
+        if (me === this) me = null
         main.removeCallbacksAndMessages(null)
         closePanel(animate = false)
         removeTarget()
@@ -286,12 +305,12 @@ class BubbleService : Service() {
 
     private fun togglePanel() { if (panel != null) closePanel() else openPanel() }
 
-    private enum class Tab { CHAT, TRANSLATE, REWRITE, WORD }
 
     private fun openPanel() {
         // Antes de que el panel tome el foco: lo que tenías en el cuadro donde estabas escribiendo
         val f = try { BestKeyboardService.instance?.fieldTextForBubble() } catch (_: Throwable) { null }
         fieldText = f?.first; fieldIsSelection = f?.second ?: false
+        screenText = try { BubbleReader.readScreen() } catch (_: Throwable) { null }
         val v = PanelView(this)
         val sw = resources.displayMetrics.widthPixels
         val lp = WindowManager.LayoutParams(minOf(sw - d(20f), d(520f)), WindowManager.LayoutParams.WRAP_CONTENT, overlayType(),
@@ -337,6 +356,33 @@ class BubbleService : Service() {
         }
     }
 
+    /** Abre una pantalla de la app (desde la burbuja). */
+    private fun openApp(cls: Class<*>, extra: String?) {
+        try {
+            startActivity(Intent(this, cls).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP).apply {
+                if (extra == "new") putExtra("new", true)
+                if (extra == "reader") putExtra("bubble_reader", true)
+            })
+        } catch (_: Exception) { }
+    }
+
+    /** 🙈 Cambiaste de app: si está en tu lista, la burbuja se esconde; si no, vuelve. */
+    private fun appChanged(pkg: String) {
+        if (pkg == packageName || pkg == "com.android.systemui" || pkg == "android") return
+        val hide = pkg in hiddenApps(this)
+        val b = bubble ?: return
+        if (hide && hiddenFor == null) {
+            hiddenFor = pkg
+            closePanel(animate = false)
+            b.animate().scaleX(0f).scaleY(0f).alpha(0f).setDuration(180).withEndAction { b.visibility = View.GONE }.start()
+        } else if (!hide && hiddenFor != null) {
+            hiddenFor = null
+            b.visibility = View.VISIBLE
+            b.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(320).setInterpolator(OvershootInterpolator(2f)).start()
+            b.wake()
+        }
+    }
+
     private fun copy(text: String) {
         try { (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Best Keyboard", text)) } catch (_: Exception) { }
     }
@@ -351,9 +397,10 @@ class BubbleService : Service() {
     /** El panel de la burbuja. */
     private inner class PanelView(ctx: Context) : FrameLayout(ctx) {
         private val p = Prefs.get(ctx)
-        private var tab = try { Tab.valueOf(p.getString(PREF_TAB, Tab.CHAT.name)!!) } catch (_: Exception) { Tab.CHAT }
+        private var tab = (p.getString(PREF_TAB, "chat") ?: "chat").let { t -> if (t.startsWith("bot:") && Bots.find(p, t.drop(4)) == null) "chat" else t }
         private val input: EditText
         private val tabs = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        private val srcScroll = HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
         private val optScroll = HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
         private val opts = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         private val go: TextView
@@ -408,10 +455,19 @@ class BubbleService : Service() {
                 val t = clipText()
                 if (t.isNullOrBlank()) toast(L.t("No hay nada copiado.", "Nothing copied.")) else setInput(t)
             })
+            // 📱 Leer la pantalla (con el permiso de Accesibilidad): lo que había en la app cuando tocaste la burbuja
+            src.addView(chip(L.t("Leer la pantalla", "Read the screen"), false) {
+                val t = screenText
+                when {
+                    !t.isNullOrBlank() -> setInput(t)
+                    BubbleReader.enabled(context) -> toast(L.t("No encontré texto en la pantalla.", "No text found on the screen."))
+                    else -> closePanel { openApp(MainActivity::class.java, "reader") }
+                }
+            })
             src.addView(chip(L.t("Mi última captura", "My last screenshot"), false) { readShot() })
             src.addView(chip(L.t("Borrar", "Clear"), false) { setInput(""); resultBox.visibility = GONE; chat.clear(); resultList.removeAllViews() })
-            card.addView(HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; addView(src) },
-                LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(10f) })
+            srcScroll.addView(src)
+            card.addView(srcScroll, LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(10f) })
 
             input = EditText(ctx).apply {
                 textSize = 15.5f; setTextColor(MainActivity.TEXT); setHintTextColor(MainActivity.SUB)
@@ -445,6 +501,7 @@ class BubbleService : Service() {
             // Empieza con lo que tenías escrito o seleccionado
             fieldText?.let { input.setText(it.take(4000)); input.setSelection(input.text.length) }
             buildTabs()
+            if (tab == "phrases") showPhrases()
             isFocusableInTouchMode = true
         }
 
@@ -473,16 +530,22 @@ class BubbleService : Service() {
             input.animate().scaleX(1.02f).scaleY(1.02f).setDuration(90).withEndAction { input.animate().scaleX(1f).scaleY(1f).setDuration(130).start() }.start()
         }
 
-        private fun tabName(t: Tab) = when (t) {
-            Tab.CHAT -> L.t("Chat", "Chat")
-            Tab.TRANSLATE -> L.t("Traducir", "Translate")
-            Tab.REWRITE -> L.t("Reescribir", "Rewrite")
-            Tab.WORD -> L.t("Vocabulario", "Vocabulary")
+        private fun bot(t: String = tab): Bots.Bot? = if (t.startsWith("bot:")) Bots.find(p, t.drop(4)) else null
+
+        private fun tabKeys(): List<String> = listOf("chat", "translate", "rewrite", "word", "phrases") + Bots.all(p).map { "bot:" + it.id }
+
+        private fun tabName(t: String) = when (t) {
+            "chat" -> L.t("Chat", "Chat")
+            "translate" -> L.t("Traducir", "Translate")
+            "rewrite" -> L.t("Reescribir", "Rewrite")
+            "word" -> L.t("Vocabulario", "Vocabulary")
+            "phrases" -> L.t("Frases", "Phrases")
+            else -> bot(t)?.name ?: "Bot"
         }
 
         private fun buildTabs() {
             tabs.removeAllViews()
-            for (t in Tab.values()) {
+            for (t in tabKeys()) {
                 val on = t == tab
                 tabs.addView(TextView(context).apply {
                     text = tabName(t); textSize = 14f; gravity = Gravity.CENTER
@@ -493,40 +556,81 @@ class BubbleService : Service() {
                     else GradientDrawable().apply { cornerRadius = 20f * dp; setColor(MainActivity.CARD2); setStroke(d(1f), MainActivity.LINE) }
                     setOnClickListener {
                         if (tab == t) return@setOnClickListener
-                        tab = t; p.edit().putString(PREF_TAB, t.name).apply()
+                        tab = t; p.edit().putString(PREF_TAB, t).apply()
                         buildTabs()
-                        resultBox.visibility = if (t == Tab.CHAT && chat.isNotEmpty()) VISIBLE else GONE
-                        if (t == Tab.CHAT) showChat() else resultList.removeAllViews()
+                        resultBox.visibility = if (t == "chat" && chat.isNotEmpty()) VISIBLE else GONE
+                        if (t == "chat") showChat() else resultList.removeAllViews()
+                        if (t == "phrases") showPhrases()
                     }
                     if (on) { scaleX = 0.92f; scaleY = 0.92f; animate().scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(OvershootInterpolator(2.5f)).start() }
                 }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = d(8f) })
             }
+            // «+ Bot»: crea uno nuevo (abre Mis bots)
+            tabs.addView(TextView(context).apply {
+                text = L.t("+ Bot", "+ Bot"); textSize = 14f; gravity = Gravity.CENTER; setTextColor(MainActivity.CYAN)
+                setPadding(d(14f), d(9f), d(14f), d(9f))
+                background = GradientDrawable().apply { cornerRadius = 20f * dp; setStroke(d(1f), 0x664FD1FF) }
+                setOnClickListener { closePanel { openApp(BotsActivity::class.java, "new") } }
+            }, LinearLayout.LayoutParams(-2, -2))
             buildOptions()
+            val b = bot()
             go.text = when (tab) {
-                Tab.CHAT -> L.t("Preguntar", "Ask")
-                Tab.TRANSLATE -> L.t("Traducir", "Translate")
-                Tab.REWRITE -> L.t("Reescribir", "Rewrite")
-                Tab.WORD -> L.t("Explicar", "Explain")
+                "chat" -> L.t("Preguntar", "Ask")
+                "translate" -> L.t("Traducir", "Translate")
+                "rewrite" -> L.t("Reescribir", "Rewrite")
+                "word" -> L.t("Explicar", "Explain")
+                else -> L.t("Usar ", "Use ") + (b?.name ?: "bot")
             }
             input.hint = when (tab) {
-                Tab.CHAT -> L.t("Pregúntale lo que quieras…", "Ask anything…")
-                Tab.TRANSLATE -> L.t("El texto para traducir…", "Text to translate…")
-                Tab.REWRITE -> L.t("El texto para mejorar…", "Text to improve…")
-                Tab.WORD -> L.t("Una palabra o frase…", "A word or phrase…")
+                "chat" -> L.t("Pregúntale lo que quieras…", "Ask anything…")
+                "translate" -> L.t("El texto para traducir…", "Text to translate…")
+                "rewrite" -> L.t("El texto para mejorar…", "Text to improve…")
+                "word" -> L.t("Una palabra o frase…", "A word or phrase…")
+                else -> L.t("El texto para tu bot…", "Text for your bot…")
             }
+            // En Frases no se escribe: solo tocas la frase
+            val writing = tab != "phrases"
+            input.visibility = if (writing) VISIBLE else GONE
+            go.visibility = if (writing) VISIBLE else GONE
+            srcScroll.visibility = if (writing) VISIBLE else GONE
+        }
+
+        /** 💬 Tus frases: tócala y se pone en el chat. */
+        private fun showPhrases() {
+            resultList.removeAllViews(); resultActions.removeAllViews()
+            val list = try { Phrases.all(p, L.english) } catch (_: Throwable) { emptyList() }
+            resultBox.visibility = VISIBLE; resultBox.alpha = 1f
+            if (list.isEmpty()) resultList.addView(bubbleText(L.t("Todavía no tienes frases. Toca «Editar mis frases».", "You don't have phrases yet. Tap «Edit my phrases»."), false))
+            for ((i, ph) in list.withIndex()) {
+                val tv = TextView(context).apply {
+                    text = ph.replace("___", "…"); textSize = 15f; setTextColor(MainActivity.TEXT); maxLines = 3
+                    setPadding(d(14f), d(11f), d(14f), d(11f))
+                    background = GradientDrawable().apply { cornerRadius = 16f * dp; setColor(MainActivity.CARD); setStroke(d(1f), 0x448B7CFF) }
+                    setOnClickListener {
+                        animate().scaleX(0.96f).scaleY(0.96f).setDuration(70).withEndAction { animate().scaleX(1f).scaleY(1f).setDuration(120).start() }.start()
+                        fieldText = null
+                        useResult(ph)
+                    }
+                    alpha = 0f; translationY = 8f * dp
+                    animate().alpha(1f).translationY(0f).setStartDelay(30L * i).setDuration(220).start()
+                }
+                resultList.addView(tv, LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(6f) })
+            }
+            resultActions.addView(chip(L.t("Editar mis frases", "Edit my phrases"), false) { closePanel { openApp(PhrasesActivity::class.java, null) } })
+            requestLayout()
         }
 
         private fun buildOptions() {
             opts.removeAllViews()
             when (tab) {
-                Tab.TRANSLATE -> {
+                "translate" -> {
                     if (toLang.isEmpty()) toLang = if (L.english) "es" else "en"
                     for ((code, name) in LANGS) opts.addView(chip(name, code == toLang) {
                         toLang = code; p.edit().putString(PREF_TO, code).apply(); buildOptions()
                     })
                     optScroll.visibility = VISIBLE
                 }
-                Tab.REWRITE -> {
+                "rewrite" -> {
                     val names = listOf(L.t("Profesional", "Professional"), L.t("Amable", "Friendly"), L.t("Más corto", "Shorter"), L.t("Solo gramática", "Grammar only"))
                     for ((i, n) in names.withIndex()) opts.addView(chip(n, i == tone) { tone = i; buildOptions() })
                     optScroll.visibility = VISIBLE
@@ -536,16 +640,16 @@ class BubbleService : Service() {
         }
 
         private fun prompt(text: String): String = when (tab) {
-            Tab.CHAT -> {
+            "chat" -> {
                 val sb = StringBuilder("You are a helpful assistant inside a floating bubble on a phone. Answer clearly and briefly, " +
                     "in the same language the user writes in. Use plain text, no markdown.\n\n")
                 for ((me, t) in chat.takeLast(8)) sb.append(if (me) "User: " else "Assistant: ").append(t).append("\n")
                 sb.append("User: ").append(text).append("\nAssistant:")
                 sb.toString()
             }
-            Tab.TRANSLATE -> "Translate the following text into ${LANG_FULL[toLang] ?: "English"}. Keep the meaning, tone and line breaks. " +
+            "translate" -> "Translate the following text into ${LANG_FULL[toLang] ?: "English"}. Keep the meaning, tone and line breaks. " +
                 "Reply with ONLY the translation, no quotes and no explanations.\n\nText:\n$text"
-            Tab.REWRITE -> {
+            "rewrite" -> {
                 val how = when (tone) {
                     0 -> "more professional and clear, good for work, polite but natural"
                     1 -> "friendlier and warm, still correct"
@@ -555,7 +659,7 @@ class BubbleService : Service() {
                 "Rewrite the following text to be $how. Keep the same language as the text and the same meaning; do not add information. " +
                     "Reply with ONLY the rewritten text, no quotes and no explanations.\n\nText:\n$text"
             }
-            Tab.WORD -> {
+            "word" -> {
                 val es = !L.english
                 if (es) "Explica de forma sencilla qué significa «$text». Responde en español, en texto simple sin markdown, con este formato:\n" +
                     "Significado: (una o dos frases)\nEjemplos:\n1. (una oración de ejemplo en el idioma original de la palabra)\n2. (otra)\nSinónimos: (unos pocos)\n" +
@@ -564,6 +668,7 @@ class BubbleService : Service() {
                     "Meaning: (one or two sentences)\nExamples:\n1. (an example sentence in the word's original language)\n2. (another)\nSynonyms: (a few)\n" +
                     "If the word is in another language, add «Translation:» at the end with its English translation."
             }
+            else -> bot()?.let { Bots.prompt(it, text) } ?: text
         }
 
         private fun run() {
@@ -577,7 +682,7 @@ class BubbleService : Service() {
             busy = true
             val pr = prompt(text)
             val myTab = tab
-            if (tab == Tab.CHAT) { chat.add(true to text); input.setText(""); showChat() } else resultList.removeAllViews()
+            if (tab == "chat") { chat.add(true to text); input.setText(""); showChat() } else resultList.removeAllViews()
             resultActions.removeAllViews()
             resultBox.visibility = VISIBLE
             if (resultBox.alpha < 1f || resultList.childCount == 0) { resultBox.alpha = 0f; resultBox.animate().alpha(1f).setDuration(200).start() }
@@ -594,16 +699,16 @@ class BubbleService : Service() {
                     if (a.isNullOrEmpty()) {
                         resultList.addView(bubbleText(L.t("La IA no contestó. Revisa el internet e inténtalo otra vez.", "The AI didn't answer. Check your internet and try again."), false, error = true))
                         resultActions.addView(chip(L.t("Otra vez", "Try again"), true) {
-                            if (myTab == Tab.CHAT && chat.isNotEmpty() && chat.last().first) { input.setText(chat.removeAt(chat.size - 1).second) }
+                            if (myTab == "chat" && chat.isNotEmpty() && chat.last().first) { input.setText(chat.removeAt(chat.size - 1).second) }
                             run()
                         })
                         return@post
                     }
                     lastAnswer = a
-                    if (myTab == Tab.CHAT) { chat.add(false to a); showChat() } else resultList.addView(bubbleText(a, false))
+                    if (myTab == "chat") { chat.add(false to a); showChat() } else resultList.addView(bubbleText(a, false))
                     resultActions.addView(chip(L.t("Copiar", "Copy"), false) { copy(a); toast(L.t("Copiado", "Copied")) })
-                    resultActions.addView(chip(if (fieldText != null && myTab != Tab.CHAT && myTab != Tab.WORD) L.t("Reemplazar en el chat", "Replace in chat") else L.t("Poner en el chat", "Put in chat"), true) {
-                        if (myTab == Tab.CHAT || myTab == Tab.WORD) fieldText = null
+                    resultActions.addView(chip(if (fieldText != null && myTab != "chat" && myTab != "word") L.t("Reemplazar en el chat", "Replace in chat") else L.t("Poner en el chat", "Put in chat"), true) {
+                        if (myTab == "chat" || myTab == "word") fieldText = null
                         useResult(a)
                     })
                     resultScroll.post { resultScroll.smoothScrollTo(0, resultList.height) }
@@ -709,7 +814,7 @@ class BubbleService : Service() {
             val t = (now - t0) / 1000f
             val cx = width / 2f; val cy = height / 2f
             val r = width * 0.36f
-            val active = now < wakeUntil
+            val active = now < wakeUntil && !PowerSave.low
             openF += ((if (open) 1f else 0f) - openF) * 0.18f
             val breath = if (active) (Math.sin(t * 3.0).toFloat() * 0.5f + 0.5f) else 0.3f
             // Brillo alrededor

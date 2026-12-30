@@ -49,6 +49,11 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
+        <!-- 🫧 La lista de apps donde se esconde la burbuja -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <application
@@ -226,6 +231,19 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Floating AI assistant bubble shown over other apps, started by the user" />
         </service>
+        <!-- 🫧 Leer la pantalla para la Burbuja IA (y esconderla en las apps que elijas) -->
+        <service
+            android:name=".BubbleReader"
+            android:exported="true"
+            android:label="@string/bubble_reader"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/bubble_reader" />
+        </service>
         <service
             android:name=".SiteWatch"
             android:exported="false"
@@ -287,6 +305,12 @@
         <!-- "Frases": tus frases rápidas -->
         <activity
             android:name=".PhrasesActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- 🤖 Mis bots (para la Burbuja IA) -->
+        <activity
+            android:name=".BotsActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
