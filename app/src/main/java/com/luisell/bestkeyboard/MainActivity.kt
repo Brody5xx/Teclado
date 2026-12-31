@@ -1010,6 +1010,15 @@ class MainActivity : UiActivity() {
             tr("Tickets, Libreta, Mi jornada, Mis sitios, checklist, modo guantes, teclado IP/MAC y etiquetas. Apágalo si no las usas y el teclado se ve más simple.",
                 "Tickets, Notebook, My workday, My sites, checklist, glove mode, IP/MAC pad and labels. Turn it off if you don't use them and the keyboard looks simpler."))
 
+        // ---- 🔋 Ahorro de batería
+        card(tr("Ahorro de batería", "Battery saving"), Icons.EYE, keywords = "bateria batería ahorro energia video fondo efectos battery power saving video background effects")
+        switch(tr("Ahorro de batería automático", "Automatic battery saving"), PowerSave.AUTO, true,
+            tr("Con «Ahorro de energía» prendido o con 15% de batería o menos (sin cargar): sin efectos que se mueven solos ni la luz de bienvenida.",
+                "With «Power saving» on or at 15% battery or less (not charging): no moving effects and no welcome light."))
+        switch(tr("También dejar quieto el video de fondo", "Also keep the background video still"), PowerSave.VIDEO, false,
+            tr("Apagado: el video de fondo sigue moviéndose aunque quede poca batería.", "Off: the background video keeps moving even with low battery."))
+        text(tr("Los cambios se notan la próxima vez que abras el teclado.", "Changes show the next time you open the keyboard."), 12f, faded = true)
+
         // ---- 👓 Modo fácil (accesibilidad)
         card(tr("Modo fácil", "Easy mode"), Icons.EYE, keywords = "accesibilidad grande contraste vista mayores talkback accessibility big contrast")
         switch(tr("Teclas grandes y fáciles de ver", "Big, easy-to-see keys"), Prefs.EASY_MODE, false,
@@ -1705,6 +1714,9 @@ class MainActivity : UiActivity() {
     /** Novedades de cada versión (la primera es la más nueva). */
     private fun releaseNotes(): List<Pair<String, String>> = listOf(
         "12.18.3" to tr("•  Mientras la IA piensa (Respuestas rápidas, Más formal…) también sale el diamante con la luz dando vueltas.", "•  While the AI is thinking (Quick replies, More formal…) the diamond with its spinning light also shows."),
+        "15.22.1" to tr(
+            "• El video de fondo ya no se congela con poca batería. Nuevo apartado «Ahorro de batería» en Ajustes: puedes apagar el ahorro automático, o prender que el video también se quede quieto.",
+            "• The background video no longer freezes with low battery. New «Battery saving» section in Settings: turn off automatic saving, or turn on keeping the video still too."),
         "15.22.0" to tr(
             "• Mis bots: crea asistentes con tus instrucciones (ej. «Reporte de trabajo»). Salen como pestañas en la Burbuja IA; con «+ Bot» creas otro.\n• La burbuja puede leer la pantalla (con el permiso de Accesibilidad): toca «Leer la pantalla» y toma el texto de la app donde estás, sin captura.\n• Nueva pestaña Frases en la burbuja: toca una de tus frases y se pone en el chat.\n• Apps donde se esconde: elige apps (juegos, videos, el banco…) y la burbuja se esconde sola ahí.\n• Mi forma de escribir (en Palabras): pégale mensajes o reportes tuyos para que aprenda más rápido, y ve o borra tus frases más usadas.\n• Ahorro de batería: con «Ahorro de energía» o 15% de batería, el teclado y la burbuja se quedan tranquilos (sin efectos que se mueven solos y el video de fondo quieto).\n• Algo salió mal: si la app o el teclado se cierra por un error, te sale un aviso y un panel para contar qué hacías y mandarlo con un toque.",
             "• My bots: create assistants with your instructions (e.g. «Work report»). They show as tabs in the AI bubble; «+ Bot» makes another.\n• The bubble can read the screen (with the Accessibility permission): tap «Read the screen» to take the text from the app you're in, no screenshot.\n• New Phrases tab in the bubble: tap one of your phrases and it goes into the chat.\n• Apps where it hides: choose apps (games, videos, your bank…) and the bubble hides there by itself.\n• My writing style (in Words): paste your messages or reports so it learns faster, and see or delete your most used sentences.\n• Battery saving: with «Power saving» on or 15% battery, the keyboard and bubble stay calm (no moving effects and the background video stays still).\n• Something went wrong: if the app or keyboard closes from an error, you get a notice and a panel to say what you were doing and send it with one tap."),

@@ -12,6 +12,14 @@ import android.os.PowerManager
  * sin la luz de bienvenida y el fondo de video se queda quieto.
  */
 object PowerSave {
+    /** Ajuste: «Ahorro de batería automático» (prendido). */
+    const val AUTO = "power_save_auto"
+    /** Ajuste: también dejar quieto el video de fondo (apagado: el video sigue moviéndose). */
+    const val VIDEO = "power_save_video"
+
+    /** Para que el cambio en Ajustes se note enseguida. */
+    fun reset() { lastCheck = 0L }
+
     @Volatile var low = false
         private set
     private var lastCheck = 0L
@@ -20,6 +28,7 @@ object PowerSave {
         val now = android.os.SystemClock.uptimeMillis()
         if (now - lastCheck < 20_000L) return low
         lastCheck = now
+        if (!Prefs.get(ctx).getBoolean(AUTO, true)) { low = false; return false }
         low = try {
             val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
             if (pm.isPowerSaveMode) true else {

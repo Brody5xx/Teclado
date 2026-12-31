@@ -2214,7 +2214,8 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
         if (BgMedia.kind(this) == "video") {
             bgVideoView?.play()
             // 🔋 Poca batería: el video se queda quieto (en su primer cuadro)
-            if (PowerSave.low) handler.postDelayed({ if (PowerSave.low) bgVideoView?.pause() }, 700L)
+            // (solo si tú lo prendiste en Ajustes: «Dejar quieto el video de fondo»)
+            if (PowerSave.low && prefs.getBoolean(PowerSave.VIDEO, false)) handler.postDelayed({ if (PowerSave.low) bgVideoView?.pause() }, 700L)
         }
         // 🫧 La burbuja se esconde en las apps de tu lista
         if (pkg.isNotEmpty()) try { BubbleService.onApp(this, pkg) } catch (_: Throwable) { }
@@ -2356,6 +2357,7 @@ class BestKeyboardService : InputMethodService(), KeyboardView.Listener {
     }
     /** Cambias algo en los ajustes con el teclado abierto: se aplica al instante (tema, colores, forma…). */
     private val prefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == PowerSave.AUTO || key == PowerSave.VIDEO) PowerSave.reset()
         if (key == null || key in quietPrefs) return@OnSharedPreferenceChangeListener
         handler.removeCallbacks(applyLive)
         handler.postDelayed(applyLive, 60)
